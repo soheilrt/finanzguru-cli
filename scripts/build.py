@@ -50,6 +50,9 @@ def main() -> int:
                         help="Build a one-directory bundle instead of a single file")
     parser.add_argument("--strip", action="store_true",
                         help="Strip symbols (Linux/macOS; requires the strip tool)")
+    parser.add_argument("--target-arch", default=None,
+                        help="macOS only: x86_64, arm64 or universal2 (default on macOS: universal2; "
+                             "universal2 requires a universal2 Python build)")
     args = parser.parse_args()
 
     try:
@@ -82,6 +85,13 @@ def main() -> int:
         command.append("--onefile")
     if args.strip and platform.system() != "Windows":
         command.append("--strip")
+    if platform.system() == "Darwin":
+        # Build one universal2 Mach-O (arm64 + x86_64) by default when Python
+        # itself is universal2 (actions/setup-python >= 3.11 provides this).
+        command.extend(["--target-arch", args.target_arch or "universal2"])
+    elif args.target_arch:
+        print("--target-arch is only supported on macOS builds.", file=sys.stderr)
+        return 2
     command.append(str(ENTRY))
 
     print("Running:", " ".join(command), flush=True)

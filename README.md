@@ -57,14 +57,70 @@ src/finanzguru_cli/
 - **Entry points:** `finanzguru` console script (`pyproject.toml`), `python -m finanzguru_cli`,
   `scripts/entry.py` (used by PyInstaller), and legacy `finanzguru_export.py` wrapper.
 
-## Install / run from source
+## Install
+
+### Prebuilt binaries (recommended)
+
+No Python needed on the target machine. Install scripts download the latest GitHub
+release asset matching the OS/architecture:
+
+**Linux / macOS** (installs to `~/.local/bin/finanzguru`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/soheilrt/finanzguru-cli/main/install.sh | sh
+```
+
+```bash
+# Prefix a specific release, choose a directory, or install system-wide
+curl -fsSL https://raw.githubusercontent.com/soheilrt/finanzguru-cli/main/install.sh | sh -s -- --version v0.3.0
+curl -fsSL https://raw.githubusercontent.com/soheilrt/finanzguru-cli/main/install.sh | sh -s -- --dir "$HOME/bin"
+curl -fsSL https://raw.githubusercontent.com/soheilrt/finanzguru-cli/main/install.sh | sh -s -- --system
+# Or download once and inspect:
+curl -fsSL -o install.sh https://raw.githubusercontent.com/soheilrt/finanzguru-cli/main/install.sh
+less install.sh && sh install.sh --help
+```
+
+**Windows** (PowerShell; installs to `%LOCALAPPDATA%\Programs\finanzguru\finanzguru.exe`
+and adds it to the user PATH):
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/soheilrt/finanzguru-cli/main/install.ps1 | iex"
+```
+
+```powershell
+# Inspect first (recommended), or pass options:
+irm https://raw.githubusercontent.com/soheilrt/finanzguru-cli/main/install.ps1 -OutFile install.ps1
+notepad install.ps1
+.\install.ps1 -Version v0.3.0 -InstallDir "$env:LOCALAPPDATA\Programs\finanzguru"
+```
+
+Release assets:
+
+| OS | Architecture | Asset |
+| --- | --- | --- |
+| macOS | Apple Silicon + Intel | `finanzguru-macos-universal` (universal2 Mach-O) |
+| Linux | x86_64 | `finanzguru-linux-x86_64` |
+| Linux | arm64 | `finanzguru-linux-arm64` |
+| Windows | x86_64 | `finanzguru-windows-x86_64.exe` |
+
+> There is no single executable format shared by Linux (ELF), macOS (Mach-O) and Windows
+> (PE), so each OS needs its own release asset. macOS ships one universal2 binary that runs
+> natively on both Apple Silicon and Intel; Linux/Windows get per-architecture binaries.
+
+### From source (pip / pipx)
 
 Python >= 3.10; no runtime dependencies.
 
 ```bash
+# From the repo
 python3 -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 python -m pip install -e .
 finanzguru --help
+
+# Directly from GitHub (installs the `finanzguru` console script)
+python -m pip install "git+https://github.com/soheilrt/finanzguru-cli.git"
+# or isolated:
+pipx install "git+https://github.com/soheilrt/finanzguru-cli.git"
 ```
 
 Without installing:
@@ -80,10 +136,7 @@ Common options go after the subcommand (`bookings --json --refresh`) or before i
 cache). Mutations trigger `POST /analysis` to recompute and refresh caches; `--no-analyze`
 skips that.
 
-## Single-file binaries (Linux / macOS / Windows)
-
-The build script uses PyInstaller to create a single standalone executable with no Python
-installation required on the target machine:
+## Building binaries
 
 ```bash
 python -m pip install -r requirements-build.txt
@@ -92,17 +145,27 @@ python scripts/build.py
 # -> dist\finanzguru.exe    (Windows)
 ```
 
-Options: `--onedir` (directory bundle instead of one file), `--strip` (Linux/macOS),
-`--name`, `--output-dir`.
+- On macOS the build script defaults to `--target-arch universal2` (one binary containing
+  both `arm64` and `x86_64`), which requires a universal2 Python. GitHub's
+  `actions/setup-python` (>= 3.11 on macOS) provides universal2 builds. With an
+  architecture-specific Python (e.g. Homebrew) pass `--target-arch arm64` or
+  `--target-arch x86_64`.
+- Other options: `--onedir` (directory bundle instead of one file), `--strip`
+  (Linux/macOS), `--name`, `--output-dir`.
+- Verify macOS output: `lipo -archs dist/finanzguru` should print `x86_64 arm64`.
 
-PyInstaller cannot cross-compile, so build on each target OS. The GitHub Actions workflow
-`.github/workflows/build.yml` runs tests, builds Linux x86_64, macOS arm64, macOS x86_64
-and Windows x86_64 binaries, uploads them as artifacts, and attaches them to a GitHub
-release when a `v*` tag is pushed:
+PyInstaller cannot cross-compile across operating systems. The GitHub Actions workflow
+`.github/workflows/build.yml` runs tests and builds every asset (macOS universal2 on
+`macos-15`, Linux x86_64 on `ubuntu-latest`, Linux arm64 on `ubuntu-24.04-arm`, Windows
+x86_64 on `windows-latest`), uploads artifacts, and attaches binaries to a GitHub release
+when a `v*` tag is pushed:
 
 ```bash
 git tag v0.3.0 && git push origin v0.3.0
 ```
+
+The install scripts resolve `releases/latest/download/<asset>` or
+`releases/download/<tag>/<asset>` from those release assets.
 
 ## Login
 
