@@ -1,8 +1,8 @@
 # finanzguru-cli
 
 Unofficial Finanzguru command-line client — log in, export Excel, and manage bookings,
-splits, refunds, contracts, categories, tags, planned bookings and predictions from your
-terminal.
+splits, refunds, budgets, custom statistics, contracts, categories, tags, planned
+bookings and predictions from your terminal.
 
 > **Unofficial:** reverse-engineered from the Finanzguru Android app. Use at your own risk
 > and keep `~/.config/finanzguru/state.json` (tokens) and `~/.cache/finanzguru/` (financial
@@ -62,7 +62,7 @@ finanzguru version             # show installed version and update status
 finanzguru version --offline   # show installed version without contacting GitHub
 finanzguru update              # update to the latest release
 finanzguru update --check      # only show current/latest version
-finanzguru update --version v0.5.0   # install a specific release
+finanzguru update --version v0.6.0   # install a specific release
 finanzguru update --force      # reinstall current release
 ```
 
@@ -130,6 +130,25 @@ finanzguru refunds link <REFUND_ID> <ORIGINAL_ID>
 finanzguru refunds link <REFUND_ID> <ORIGINAL_ID> --force  # split original / reassign
 finanzguru refunds unlink <REFUND_ID_OR_ORIGINAL_ID>
 
+# --- Custom statistics / analysis configurations ---
+finanzguru stats list
+finanzguru stats show "Urlaub"
+finanzguru stats create "Groceries" --chart PIE --duration MONTHS \
+  --group-by MAIN_CATEGORY --main ESSEN_TRINKEN
+finanzguru stats update "Groceries" --duration QUARTERS --sub RESTAURANT
+finanzguru stats delete "Groceries"
+
+# --- Budgets ---
+finanzguru budgets list
+finanzguru budgets show "Urlaub"
+finanzguru budgets create "Groceries" --amount 400 --type monthly \
+  --icon LEBENSMITTEL --main ESSEN_TRINKEN
+finanzguru budgets create "Travel" --amount 100 --type savings \
+  --no-in-analysis --period-day 1 --sub SONSTIGE_URLAUBSAUSGABEN
+finanzguru budgets update "Groceries" --name "Food" --period-day 5
+finanzguru budgets recharge "Groceries" --amount 450
+finanzguru budgets delete "Travel"
+
 # --- CLI maintenance ---
 finanzguru update
 finanzguru update --check
@@ -188,6 +207,27 @@ original and the CLI targets its parent automatically. `counterBookingId` transf
 linking is a separate concept and is not changed by `refunds` unless it conflicts with a
 new refund link.
 
+**Statistics:** `stats` (`statistics`, `pfm`) manages the Finanzguru app's custom analysis
+configurations. Chart types are `BAR`, `PIE`, `AVERAGE_PIE` (main category only) and
+`CASHFLOW`; durations are `WEEKS`, `MONTHS`, `QUARTERS` and `YEARS`. `--group-by` applies
+to `PIE` (`RECEIVER`, `MAIN_CATEGORY`, `SUB_CATEGORY`). Deleting marks a configuration as
+`DELETED` just like the app (use `stats list --all` to see inactive entries).
+
+**Budgets:** `budgets` (`budget`) lists budgets from your analysis with current period
+amount, spending and balance. Create/update accepts `--type monthly` (expense tracking,
+`amountIsMaxBalance`) or `--type savings` (building budget), `--in-analysis` /
+`--no-in-analysis`, and `--period-day 1-28` or `--period-bg <contract-group>`. Without a
+period flag, budgets outside analysis default to your profile's start day
+(`maiStartDay`). `recharge` changes the current recharge amount through the app's
+recharge-rule endpoint, and `delete` removes the budget configuration.
+
+Both commands share the same booking filter flags: `--main`, `--sub`, `--account`, `--tag`,
+`--receiver`, `--contract any|only|exclude`, and `--balance-ext smart|balance-ext`.
+Partial edits preserve untouched existing filter criteria; pass `--clear-filter` to reset
+the filter to all bookings before applying new flags. Filter shapes the CLI cannot
+represent safely (multiple OR rules or negated categories/accounts/tags/receivers) are
+refused on partial edits instead of being silently rewritten.
+
 **Split safety:** `split`, `split --force`, and `unsplit` validate
 `analysisSa.split.children` against `bookings-userdata.splits` before mutating. If orphan
 split children or a mismatched/opposite-sign remainder are detected, they refuse the
@@ -202,7 +242,7 @@ Run `finanzguru <command> --help` for every option.
 ### macOS / Linux (`install.sh`)
 
 ```bash
-curl -fsSL .../install.sh | sh -s -- --version v0.5.0
+curl -fsSL .../install.sh | sh -s -- --version v0.6.0
 curl -fsSL .../install.sh | sh -s -- --dir "$HOME/bin"
 curl -fsSL .../install.sh | sh -s -- --system       # /usr/local/bin, may need sudo
 curl -fsSL .../install.sh | sh -s -- --from-source  # force local build
@@ -226,7 +266,7 @@ temporary venv.
 ```powershell
 irm https://raw.githubusercontent.com/soheilrt/finanzguru-cli/main/install.ps1 -OutFile install.ps1
 notepad install.ps1
-.\install.ps1 -Version v0.5.0 -InstallDir "$env:LOCALAPPDATA\Programs\finanzguru"
+.\install.ps1 -Version v0.6.0 -InstallDir "$env:LOCALAPPDATA\Programs\finanzguru"
 .\install.ps1 -FromSource
 .\install.ps1 -NoFallback
 ```
@@ -298,7 +338,7 @@ GitHub Actions (`.github/workflows/build.yml`) runs tests and builds:
 Push a tag to build and publish a GitHub release:
 
 ```bash
-git tag v0.5.0 && git push origin v0.5.0
+git tag v0.6.0 && git push origin v0.6.0
 ```
 
 ## Architecture

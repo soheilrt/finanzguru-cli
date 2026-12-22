@@ -12,10 +12,12 @@ from ..client import FinanzguruClient
 from ..services.accounts import AccountService
 from ..services.analysis import AnalysisService
 from ..services.bookings import BookingService
+from ..services.budgets import BudgetService
 from ..services.categories import CategoryService
 from ..services.contracts import ContractService
 from ..services.export import ExportService
 from ..services.planned import PlannedBookingService
+from ..services.statistics import StatisticsService
 from ..services.sync import SyncService
 from ..services.tags import TagService
 
@@ -52,6 +54,8 @@ class Runtime:
     _sync: SyncService | None = None
     _accounts: AccountService | None = None
     _export: ExportService | None = None
+    _statistics: StatisticsService | None = None
+    _budgets: BudgetService | None = None
 
     @classmethod
     def from_args(cls, args: argparse.Namespace) -> "Runtime":
@@ -123,3 +127,15 @@ class Runtime:
         if self._export is None:
             self._export = ExportService(self.client)
         return self._export
+
+    @property
+    def statistics(self) -> StatisticsService:
+        if self._statistics is None:
+            self._statistics = StatisticsService(self.client)
+        return self._statistics
+
+    @property
+    def budgets(self) -> BudgetService:
+        if self._budgets is None:
+            self._budgets = BudgetService(self.client)
+        return self._budgets

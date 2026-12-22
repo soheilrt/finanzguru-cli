@@ -31,7 +31,7 @@ class UpdateCommand(Command):
         parser.add_argument("--check", action="store_true",
                             help="Only check the latest version; do not install anything")
         parser.add_argument("--version", "--tag", "--target-version", dest="target_version", default=None,
-                            help="Install a specific release tag/version (e.g. v0.5.0 or 0.5.0)")
+                            help="Install a specific release tag/version (e.g. v0.6.0 or 0.6.0)")
         parser.add_argument("--force", action="store_true",
                             help="Reinstall even if the current version is already up to date")
         parser.add_argument("--target", type=Path, default=None,

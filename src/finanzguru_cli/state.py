@@ -62,11 +62,19 @@ class StateStore:
             os.chmod(self.path.parent, 0o700)
         except OSError:
             pass
-        tmp = self.path.with_suffix(self.path.suffix + ".tmp")
-        with tmp.open("w", encoding="utf-8") as handle:
-            json.dump(state, handle, indent=2)
-        os.chmod(tmp, 0o600)
-        tmp.replace(self.path)
+        tmp = self.path.with_name(
+            f".{self.path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
+        )
+        try:
+            with tmp.open("w", encoding="utf-8") as handle:
+                json.dump(state, handle, indent=2)
+            os.chmod(tmp, 0o600)
+            tmp.replace(self.path)
+        finally:
+            try:
+                tmp.unlink()
+            except FileNotFoundError:
+                pass
 
     def ensure_device_id(self, state: dict) -> str:
         device_id = state.get("device_id")

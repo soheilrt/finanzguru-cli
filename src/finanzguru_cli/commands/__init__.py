@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from .auth import BankAccessesCommand, LoginCommand, LogoutCommand, WhoAmICommand
 from .bookings import BookingsCommand, EditCommand, PredictCommand, ShowCommand
+from .budgets import BudgetsCommand
 from .categories import CategoriesCommand, CategorizeCommand
 from .contracts import ContractsCommand
 from .data import AccountsCommand, AnalysisCommand, CacheCommand, ExportCommand, RawCommand, SyncCommand
 from .planned import PlannedCommand
 from .refunds import RefundsCommand
 from .splits import SplitCommand, SplitsCommand, UnsplitCommand
+from .statistics import StatisticsCommand
 from .tags import TagsCommand
 from .update import UpdateCommand, VersionCommand
 
@@ -35,6 +37,8 @@ def default_commands():
         UnsplitCommand(),
         SplitsCommand(),
         RefundsCommand(),
+        StatisticsCommand(),
+        BudgetsCommand(),
         TagsCommand(),
         CategoriesCommand(),
         ContractsCommand(),
