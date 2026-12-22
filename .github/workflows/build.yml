@@ -35,10 +35,6 @@ jobs:
             artifact: finanzguru-linux-arm64
             python: "3.12"
             target_arch: ""
-          - os: macos-15
-            artifact: finanzguru-macos-universal
-            python: "3.12"
-            target_arch: "universal2"
           - os: windows-latest
             artifact: finanzguru-windows-x86_64
             python: "3.12"
@@ -59,13 +55,6 @@ jobs:
           else
             python scripts/build.py
           fi
-      - name: Verify macOS universal2 architectures
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          lipo -archs dist/finanzguru
-          lipo -archs dist/finanzguru | grep -q x86_64
-          lipo -archs dist/finanzguru | grep -q arm64
       - name: Smoke test executable
         shell: bash
         run: |

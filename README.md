@@ -98,14 +98,15 @@ Release assets:
 
 | OS | Architecture | Asset |
 | --- | --- | --- |
-| macOS | Apple Silicon + Intel | `finanzguru-macos-universal` (universal2 Mach-O) |
 | Linux | x86_64 | `finanzguru-linux-x86_64` |
 | Linux | arm64 | `finanzguru-linux-arm64` |
 | Windows | x86_64 | `finanzguru-windows-x86_64.exe` |
 
 > There is no single executable format shared by Linux (ELF), macOS (Mach-O) and Windows
-> (PE), so each OS needs its own release asset. macOS ships one universal2 binary that runs
-> natively on both Apple Silicon and Intel; Linux/Windows get per-architecture binaries.
+> (PE), so each OS needs its own release asset. macOS currently has no prebuilt release
+> asset in CI; the macOS installer automatically falls back to a transparent local source
+> build (or pass `--from-source`). macOS can still build one universal2 binary locally with
+> `python scripts/build.py` when using a universal2 Python.
 
 ### Transparent local build from source
 
@@ -189,10 +190,9 @@ python scripts/build.py
 - Verify macOS output: `lipo -archs dist/finanzguru` should print `x86_64 arm64`.
 
 PyInstaller cannot cross-compile across operating systems. The GitHub Actions workflow
-`.github/workflows/build.yml` runs tests and builds every asset (macOS universal2 on
-`macos-15`, Linux x86_64 on `ubuntu-latest`, Linux arm64 on `ubuntu-24.04-arm`, Windows
-x86_64 on `windows-latest`), uploads artifacts, and attaches binaries to a GitHub release
-when a `v*` tag is pushed:
+`.github/workflows/build.yml` runs tests and builds the release assets (Linux x86_64 on
+`ubuntu-latest`, Linux arm64 on `ubuntu-24.04-arm`, Windows x86_64 on `windows-latest`),
+uploads artifacts, and attaches binaries to a GitHub release when a `v*` tag is pushed:
 
 ```bash
 git tag v0.3.0 && git push origin v0.3.0
