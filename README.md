@@ -107,6 +107,40 @@ Release assets:
 > (PE), so each OS needs its own release asset. macOS ships one universal2 binary that runs
 > natively on both Apple Silicon and Intel; Linux/Windows get per-architecture binaries.
 
+### Transparent local build from source
+
+The install scripts can also download the source archive and build the single-file binary
+locally, transparently:
+
+```bash
+# Force a local source build (downloads the source tarball, creates a temporary
+# PyInstaller venv, compiles, and installs the binary)
+curl -fsSL https://raw.githubusercontent.com/soheilrt/finanzguru-cli/main/install.sh | sh -s -- --from-source
+
+# Default behaviour is: try the prebuilt asset first, then automatically fall back
+# to a local source build if the asset is unavailable (e.g. unsupported arch/version).
+# Disable the fallback with --no-fallback.
+```
+
+```powershell
+# Windows: force a local source build, or let it fall back automatically
+powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/soheilrt/finanzguru-cli/main/install.ps1 | iex"
+# With options, inspect first then run:
+irm https://raw.githubusercontent.com/soheilrt/finanzguru-cli/main/install.ps1 -OutFile install.ps1
+.\install.ps1 -FromSource
+.\install.ps1 -NoFallback -Version v0.3.0
+```
+
+Requirements for a local build: Python >= 3.10, pip, internet access (to download the
+source archive and PyInstaller into a temporary virtual environment), and on macOS a C
+toolchain is not required for PyInstaller's prebuilt bootloader. The helper
+`scripts/install_source.py` handles the local build and install; it can also be run
+directly from a checkout:
+
+```bash
+python scripts/install_source.py --install-dir "$HOME/.local/bin"
+```
+
 ### From source (pip / pipx)
 
 Python >= 3.10; no runtime dependencies.

@@ -1,8 +1,13 @@
 #!/usr/bin/env sh
-# Install a prebuilt finanzguru binary on Linux or macOS.
+# Install finanzguru on Linux or macOS.
+#
+# By default this downloads the prebuilt release asset. If that asset is not
+# available (or --from-source is passed), it transparently downloads the source
+# archive and builds the single-file binary locally with PyInstaller.
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/soheilrt/finanzguru-cli/main/install.sh | sh
+#   curl -fsSL .../install.sh | sh -s -- --from-source
 #   curl -fsSL .../install.sh | sh -s -- --version v0.3.0 --dir "$HOME/.local/bin"
 #   ./install.sh --help
 #
@@ -15,15 +20,19 @@ set -eu
 REPO="${FINANZGURU_REPO:-soheilrt/finanzguru-cli}"
 VERSION="${FINANZGURU_VERSION:-latest}"
 INSTALL_DIR="${FINANZGURU_INSTALL_DIR:-$HOME/.local/bin}"
+FROM_SOURCE=0
+NO_FALLBACK=0
 
 usage() {
     cat <<'EOF'
-Install finanzguru from GitHub releases.
+Install finanzguru from GitHub.
 
 Options:
   --version VERSION   Release tag/version (default: latest, e.g. v0.3.0 or 0.3.0)
   --dir DIR           Install directory (default: ~/.local/bin)
   --system            Install to /usr/local/bin (may require sudo)
+  --from-source       Download the source archive and build locally with PyInstaller
+  --no-fallback       Do not fall back to a local build if the prebuilt asset fails
   -h, --help          Show this help
 
 Environment:
@@ -45,6 +54,10 @@ while [ $# -gt 0 ]; do
             INSTALL_DIR="${1#*=}"; shift ;;
         --system)
             INSTALL_DIR="/usr/local/bin"; shift ;;
+        --from-source|--source)
+            FROM_SOURCE=1; shift ;;
+        --no-fallback)
+            NO_FALLBACK=1; shift ;;
         -h|--help)
             usage; exit 0 ;;
         *)
@@ -64,7 +77,7 @@ case "$os" in
         case "$arch" in
             x86_64|amd64) asset="finanzguru-linux-x86_64" ;;
             aarch64|arm64) asset="finanzguru-linux-arm64" ;;
-            *) echo "error: unsupported Linux architecture: $arch" >&2; exit 1 ;;
+            *) asset="" ;;
         esac ;;
     *)
         echo "error: unsupported OS: $os (use install.ps1 on Windows)" >&2
@@ -72,33 +85,16 @@ case "$os" in
 esac
 
 if [ "$VERSION" = "latest" ]; then
-    url="https://github.com/$REPO/releases/latest/download/$asset"
+    prebuilt_url="https://github.com/$REPO/releases/latest/download/$asset"
+    source_url="https://github.com/$REPO/archive/refs/heads/main.tar.gz"
 else
     case "$VERSION" in
         v*) tag="$VERSION" ;;
         *) tag="v$VERSION" ;;
     esac
-    url="https://github.com/$REPO/releases/download/$tag/$asset"
+    prebuilt_url="https://github.com/$REPO/releases/download/$tag/$asset"
+    source_url="https://github.com/$REPO/archive/refs/tags/$tag.tar.gz"
 fi
-
-tmp="$(mktemp "${TMPDIR:-/tmp}/finanzguru.XXXXXX")"
-trap 'rm -f "$tmp"' EXIT
-
-echo "Downloading $asset ($VERSION)..."
-if command -v curl >/dev/null 2>&1; then
-    curl -fL --retry 3 --connect-timeout 20 -o "$tmp" "$url"
-elif command -v wget >/dev/null 2>&1; then
-    wget -O "$tmp" "$url"
-else
-    echo "error: curl or wget is required" >&2
-    exit 1
-fi
-
-if [ ! -s "$tmp" ]; then
-    echo "error: downloaded file is empty: $url" >&2
-    exit 1
-fi
-chmod 755 "$tmp"
 
 if ! mkdir -p "$INSTALL_DIR" 2>/dev/null; then
     echo "error: cannot create $INSTALL_DIR (try --dir \"\$HOME/.local/bin\" or run with sudo)" >&2
@@ -109,10 +105,97 @@ if [ ! -w "$INSTALL_DIR" ]; then
     exit 1
 fi
 
-target="$INSTALL_DIR/finanzguru"
-mv -f "$tmp" "$target"
-echo "Installed $target"
+work="$(mktemp -d "${TMPDIR:-/tmp}/finanzguru.XXXXXX")"
+cleanup() { rm -rf "$work"; }
+trap cleanup EXIT HUP INT TERM
 
+fetch() {
+    url="$1"
+    out="$2"
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL --retry 3 --connect-timeout 20 -o "$out" "$url"
+    elif command -v wget >/dev/null 2>&1; then
+        wget -q -O "$out" "$url"
+    else
+        echo "error: curl or wget is required" >&2
+        return 1
+    fi
+}
+
+install_prebuilt() {
+    [ -n "$asset" ] || return 1
+    echo "Downloading prebuilt $asset ($VERSION)..."
+    if ! fetch "$prebuilt_url" "$work/finanzguru"; then
+        echo "Prebuilt binary is not available for this platform/version."
+        return 1
+    fi
+    if [ ! -s "$work/finanzguru" ]; then
+        echo "Downloaded prebuilt binary is empty."
+        return 1
+    fi
+    chmod 755 "$work/finanzguru"
+    mv -f "$work/finanzguru" "$INSTALL_DIR/finanzguru"
+    return 0
+}
+
+install_from_source() {
+    echo "Building finanzguru locally from source ($VERSION)..."
+    python_bin=""
+    for candidate in python3 python; do
+        if command -v "$candidate" >/dev/null 2>&1 && \
+           "$candidate" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then
+            python_bin="$candidate"
+            break
+        fi
+    done
+    if [ -z "$python_bin" ]; then
+        echo "error: building from source requires Python >= 3.10 (python3 not found)" >&2
+        exit 1
+    fi
+    if ! command -v tar >/dev/null 2>&1; then
+        echo "error: tar is required to unpack the source archive" >&2
+        exit 1
+    fi
+    echo "Downloading source archive..."
+    fetch "$source_url" "$work/source.tar.gz"
+    mkdir -p "$work/src"
+    tar -xzf "$work/source.tar.gz" -C "$work/src"
+    src_dir="$(find "$work/src" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+    if [ -z "$src_dir" ] || [ ! -f "$src_dir/scripts/install_source.py" ]; then
+        echo "error: downloaded source archive does not contain the expected files" >&2
+        exit 1
+    fi
+    set -- --install-dir "$INSTALL_DIR"
+    if [ "$os" = "Darwin" ]; then
+        case "$arch" in
+            arm64|x86_64) set -- "$@" --target-arch "$arch" ;;
+        esac
+    fi
+    (cd "$src_dir" && "$python_bin" scripts/install_source.py "$@")
+}
+
+installed=0
+if [ "$FROM_SOURCE" -eq 1 ]; then
+    install_from_source
+    installed=1
+elif install_prebuilt; then
+    installed=1
+elif [ "$NO_FALLBACK" -eq 1 ] || [ -z "$asset" ]; then
+    echo "error: no prebuilt binary available and fallback is disabled/unsupported" >&2
+    exit 1
+else
+    echo "Falling back to a local build from source..."
+    install_from_source
+    installed=1
+fi
+
+if [ "$installed" -ne 1 ]; then
+    echo "error: installation failed" >&2
+    exit 1
+fi
+
+target="$INSTALL_DIR/finanzguru"
+echo "Installed $target"
 "$target" --version || true
 
 case ":${PATH}:" in

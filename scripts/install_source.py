@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Build finanzguru locally from the checked-out source tree and install the binary.
+
+Used by install.sh / install.ps1 when building from source (or as an automatic
+fallback when no prebuilt release asset is available for the machine).  Creates
+a temporary virtual environment, installs PyInstaller, builds the single-file
+executable, and copies it into the requested install directory.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import venv
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_INSTALL_DIR = (
+    Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
+    / "Programs" / "finanzguru"
+    if os.name == "nt"
+    else Path.home() / ".local" / "bin"
+)
+
+
+def _run(command: list[str], *, cwd: Path = ROOT) -> None:
+    print("+", " ".join(command), flush=True)
+    result = subprocess.run(command, cwd=str(cwd))
+    if result.returncode != 0:
+        raise SystemExit(result.returncode)
+
+
+def _venv_python(env_dir: Path) -> Path:
+    if os.name == "nt":
+        return env_dir / "Scripts" / "python.exe"
+    return env_dir / "bin" / "python"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Build and install finanzguru from source using a temporary venv.",
+    )
+    parser.add_argument(
+        "--install-dir", type=Path, default=DEFAULT_INSTALL_DIR,
+        help=f"Install directory (default: {DEFAULT_INSTALL_DIR})",
+    )
+    parser.add_argument("--name", default="finanzguru", help="Binary name (default: finanzguru)")
+    parser.add_argument(
+        "--target-arch", default=None,
+        help="macOS only: x86_64 or arm64 (passed to scripts/build.py)",
+    )
+    args = parser.parse_args()
+
+    if not (ROOT / "src" / "finanzguru_cli").is_dir():
+        print(f"error: source package not found under {ROOT / 'src'}", file=sys.stderr)
+        return 1
+    requirements = ROOT / "requirements-build.txt"
+    if not requirements.exists():
+        print(f"error: missing {requirements}", file=sys.stderr)
+        return 1
+
+    install_dir = args.install_dir.expanduser().resolve()
+    try:
+        install_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        print(f"error: cannot create {install_dir}: {exc}", file=sys.stderr)
+        return 1
+    if not os.access(install_dir, os.W_OK):
+        print(f"error: install directory is not writable: {install_dir}", file=sys.stderr)
+        return 1
+
+    suffix = ".exe" if os.name == "nt" else ""
+    target = install_dir / f"{args.name}{suffix}"
+
+    with tempfile.TemporaryDirectory(prefix="finanzguru-build-") as tmp:
+        tmp_path = Path(tmp)
+        env_dir = tmp_path / "venv"
+        print("Creating temporary build environment...", flush=True)
+        venv.EnvBuilder(with_pip=True).create(env_dir)
+        venv_python = _venv_python(env_dir)
+
+        print("Installing build dependency (PyInstaller)...", flush=True)
+        _run([
+            str(venv_python), "-m", "pip", "install",
+            "--disable-pip-version-check", "--quiet", "-r", str(requirements),
+        ])
+
+        dist_dir = tmp_path / "dist"
+        build_command = [
+            str(venv_python), str(ROOT / "scripts" / "build.py"),
+            "--name", args.name,
+            "--output-dir", str(dist_dir),
+        ]
+        if args.target_arch:
+            build_command.extend(["--target-arch", args.target_arch])
+        _run(build_command)
+
+        built = dist_dir / f"{args.name}{suffix}"
+        if not built.exists():
+            print(f"error: build completed but {built} was not produced", file=sys.stderr)
+            return 1
+
+        part = target.with_name(target.name + ".part")
+        shutil.copy2(built, part)
+        os.chmod(part, 0o755)
+        os.replace(part, target)
+
+    print(f"Installed {target}")
+    subprocess.run([str(target), "--version"], check=False)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
