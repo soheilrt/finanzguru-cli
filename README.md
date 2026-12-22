@@ -54,6 +54,21 @@ If `finanzguru` is not found after installing to `~/.local/bin`, add it to PATH:
 export PATH="$HOME/.local/bin:$PATH"   # add to ~/.zshrc or ~/.bashrc
 ```
 
+### Updating the CLI
+
+```bash
+finanzguru version             # show installed version and update status
+finanzguru version --offline   # show installed version without contacting GitHub
+finanzguru update              # update to the latest release
+finanzguru update --check      # only show current/latest version
+finanzguru update --version v0.4.0   # install a specific release
+finanzguru update --force      # reinstall current release
+```
+
+The update command replaces the running standalone binary from the matching GitHub
+release asset (or transparently rebuilds from source on macOS), and uses `pip --upgrade`
+when running from a Python package installation.
+
 ## First login (two steps)
 
 Finanzguru requires an email code **and** bank approval.
@@ -107,6 +122,10 @@ finanzguru split <ID> --equal 3
 finanzguru splits <ID>
 finanzguru unsplit <ID>
 
+# --- CLI maintenance ---
+finanzguru update
+finanzguru update --check
+
 # --- Tags ---
 finanzguru tags list
 finanzguru tags create "Roadtrip" --emoji 🚗 --color ORANGE --auto-add
@@ -148,6 +167,13 @@ Useful flags on any command:
 - `--no-cache` — disable local cache
 - `--no-analyze` — skip the automatic post-mutation `POST /analysis`
 
+**Split safety:** `split`, `split --force`, and `unsplit` validate
+`analysisSa.split.children` against `bookings-userdata.splits` before mutating. If orphan
+split children or a mismatched/opposite-sign remainder are detected, they refuse the
+operation with an explanation instead of creating duplicate children or reporting a false
+success. `splits <ID>` and `show <ID>` display the inconsistency warning; `splits --json`
+includes a `consistency` object (`isInconsistent`, `canUnsplit`, `issues`, ...).
+
 Run `finanzguru <command> --help` for every option.
 
 ## Installer options
@@ -155,7 +181,7 @@ Run `finanzguru <command> --help` for every option.
 ### macOS / Linux (`install.sh`)
 
 ```bash
-curl -fsSL .../install.sh | sh -s -- --version v0.3.0
+curl -fsSL .../install.sh | sh -s -- --version v0.4.0
 curl -fsSL .../install.sh | sh -s -- --dir "$HOME/bin"
 curl -fsSL .../install.sh | sh -s -- --system       # /usr/local/bin, may need sudo
 curl -fsSL .../install.sh | sh -s -- --from-source  # force local build
@@ -179,7 +205,7 @@ temporary venv.
 ```powershell
 irm https://raw.githubusercontent.com/soheilrt/finanzguru-cli/main/install.ps1 -OutFile install.ps1
 notepad install.ps1
-.\install.ps1 -Version v0.3.0 -InstallDir "$env:LOCALAPPDATA\Programs\finanzguru"
+.\install.ps1 -Version v0.4.0 -InstallDir "$env:LOCALAPPDATA\Programs\finanzguru"
 .\install.ps1 -FromSource
 .\install.ps1 -NoFallback
 ```
@@ -251,7 +277,7 @@ GitHub Actions (`.github/workflows/build.yml`) runs tests and builds:
 Push a tag to build and publish a GitHub release:
 
 ```bash
-git tag v0.3.0 && git push origin v0.3.0
+git tag v0.4.0 && git push origin v0.4.0
 ```
 
 ## Architecture

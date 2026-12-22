@@ -10,6 +10,7 @@ from .data import AccountsCommand, AnalysisCommand, CacheCommand, ExportCommand,
 from .planned import PlannedCommand
 from .splits import SplitCommand, SplitsCommand, UnsplitCommand
 from .tags import TagsCommand
+from .update import UpdateCommand, VersionCommand
 
 
 def default_commands():
@@ -39,5 +40,7 @@ def default_commands():
         BankAccessesCommand(),
         RawCommand(),
         CacheCommand(),
+        UpdateCommand(),
+        VersionCommand(),
         LogoutCommand(),
     ]

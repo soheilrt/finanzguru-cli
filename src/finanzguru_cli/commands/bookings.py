@@ -7,6 +7,7 @@ import json
 from typing import Any
 
 from ..domain.resolvers import (
+    bookings_by_id,
     contract_for_group,
     eff_category,
     find_group_for_booking,
@@ -15,6 +16,7 @@ from ..domain.resolvers import (
     resolve_tag,
     tag_names_for,
 )
+from ..domain.splits import analyze_split
 from ..domain.views import booking_to_dict
 from ..formatting import (
     emit_json,
@@ -228,11 +230,19 @@ class ShowCommand(Command):
         contracts_list = runtime.analysis.get_contracts() if group else []
         contract = contract_for_group(contracts_list, group.get("id")) if group else None
         combined = booking_to_dict(booking, userdata, group, tags_by_id, contract)
+        analysis_sa = booking.get("analysisSa") or {}
+        split = analysis_sa.get("split") or {}
+        split_state = None
+        if split:
+            index = bookings_by_id(analysis)
+            parent_id = split.get("parent") or booking_id
+            parent_booking = index.get(parent_id) or booking
+            parent_userdata = userdata_map.get(parent_id) or {}
+            split_state = analyze_split(analysis, parent_booking, parent_userdata)
+            combined["splitConsistency"] = split_state.to_dict()
         if args.json:
             emit_json(combined)
             return 0
-        analysis_sa = booking.get("analysisSa") or {}
-        split = analysis_sa.get("split") or {}
         print(f"id                {booking_id}")
         print(f"date              {str(booking.get('booking_date') or booking.get('timestamp') or '')[:10]}")
         print(f"amount            {booking.get('amount')} {booking.get('currency') or 'EUR'}")
@@ -256,6 +266,10 @@ class ShowCommand(Command):
         if split:
             print(f"split             remaining={split.get('remainingBooking')} parent={split.get('parent')} "
                   f"children={split.get('children') or []}")
+            if split_state is not None and split_state.is_inconsistent:
+                print("split warning     split state is INCONSISTENT:")
+                for issue in split_state.issues():
+                    print(f"                  - {issue}")
         print(f"tags              {', '.join(combined['tags']) or '-'}")
         print(f"note              {(userdata or {}).get('note') or '-'}")
         if userdata:

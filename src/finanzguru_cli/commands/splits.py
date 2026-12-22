@@ -8,7 +8,8 @@ import uuid
 from typing import Any
 
 from ..domain.resolvers import bookings_by_id, eff_category, resolve_subcategory
-from ..formatting import emit_json, print_table, short_id, truncate
+from ..domain.splits import analyze_split
+from ..formatting import emit_json, eprint, print_table, short_id, truncate
 from .base import Command, Runtime
 from .common import add_common_arguments, add_mutation_arguments
 
@@ -69,13 +70,21 @@ class SplitCommand(Command):
             raise RuntimeError(f"Original booking {original_id} not found in analysis.")
         original_userdata = runtime.bookings.userdata_map().get(original_id) or {}
         original_sa = original.get("analysisSa") or {}
-        original_split = original_sa.get("split") or {}
-        existing = original_userdata.get("splits") or original_split.get("children") or []
-        if existing and not args.force:
-            raise RuntimeError(
-                f"Booking {original_id} already has {len(existing)} split(s). "
-                "Use --force to replace them, or `unsplit` to remove them first."
-            )
+        split_state = analyze_split(analysis, original, original_userdata)
+        if split_state.has_children or split_state.has_userdata_splits or split_state.is_inconsistent:
+            if split_state.is_inconsistent:
+                issues = "\n".join(f"  - {issue}" for issue in split_state.issues())
+                raise RuntimeError(
+                    f"Refusing to split {original_id}: existing split state is inconsistent.\n"
+                    f"{issues}\nNo changes were made. The server has split children that cannot "
+                    "be safely replaced via the API."
+                )
+            if not args.force:
+                count = max(len(split_state.children), len(split_state.userdata_split_ids))
+                raise RuntimeError(
+                    f"Booking {original_id} already has {count} split(s). "
+                    "Use --force to replace them, or `unsplit` to remove them first."
+                )
 
         if args.part:
             specs = list(args.part)
@@ -122,13 +131,31 @@ class SplitCommand(Command):
                 print(f"  {part['id']}  {part['amount']:.2f}  {part['subCategory']}{suffix}")
         response = runtime.bookings.split(original_id, parts)
         new_analysis = runtime.analysis.recompute_analysis(no_analyze=args.no_analyze)
+        state_after = None
+        if new_analysis and not args.no_analyze:
+            updated_original = bookings_by_id(new_analysis).get(original_id)
+            userdata_after = runtime.bookings.userdata_map()
+            state_after = analyze_split(
+                new_analysis,
+                updated_original or original_id,
+                userdata_after.get(original_id) or {},
+            )
+            if state_after.is_inconsistent:
+                eprint("Warning: split state is inconsistent after the request:")
+                for issue in state_after.issues():
+                    eprint(f"  - {issue}")
         if args.json:
             output: dict[str, Any] = {"parts": parts, "response": response}
             if new_analysis:
                 output["analysis"] = new_analysis
+            if state_after is not None:
+                output["splitConsistency"] = state_after.to_dict()
             emit_json(output)
-            return 0
-        analysis_after = new_analysis or runtime.analysis.get_analysis(force=True)
+            return 1 if state_after is not None and state_after.is_inconsistent else 0
+        if new_analysis:
+            analysis_after = new_analysis
+        else:
+            analysis_after = runtime.analysis.get_analysis(force=True)
         updated_original = bookings_by_id(analysis_after).get(original_id)
         children = (((updated_original or {}).get("analysisSa") or {}).get("split") or {}).get("children") or []
         if children:
@@ -139,6 +166,9 @@ class SplitCommand(Command):
                 main, sub, is_custom = eff_category(child)
                 print(f"  {child_id}  {child.get('amount')}  {main} / {sub}"
                       f"{' (custom)' if is_custom else ''}")
+        if state_after is not None and state_after.is_inconsistent:
+            print("\nWARNING: split state is inconsistent after the request; verify with `finanzguru splits`.")
+            return 1
         return 0
 
 
@@ -158,12 +188,17 @@ class UnsplitCommand(Command):
         split_info = (booking.get("analysisSa") or {}).get("split") or {}
         original_id = split_info.get("parent") or booking["id"]
         original = bookings_by_id(analysis).get(original_id) or booking
-        original_split = (original.get("analysisSa") or {}).get("split") or {}
         original_userdata = dict(runtime.bookings.userdata_map().get(original_id) or {})
-        existing = original_userdata.get("splits") or original_split.get("children") or []
-        if not existing and not original_split.get("children"):
+        split_state = analyze_split(analysis, original, original_userdata)
+        if not split_state.has_children and not split_state.has_userdata_splits:
             print(f"Booking {original_id} has no splits.")
             return 0
+        if split_state.is_inconsistent:
+            issues = "\n".join(f"  - {issue}" for issue in split_state.issues())
+            raise RuntimeError(
+                f"Refusing to unsplit {original_id}: split state is inconsistent and cannot be "
+                f"cleaned safely through the API.\n{issues}\nNo changes were made."
+            )
         new_userdata = {key: value for key, value in original_userdata.items() if key != "id"}
         new_userdata["splits"] = []
         new_userdata["id"] = original_id
@@ -171,11 +206,32 @@ class UnsplitCommand(Command):
             emit_json({"originalBookingId": original_id, "body": new_userdata})
             return 0
         response = runtime.bookings.put_userdata(original_id, new_userdata)
+        new_analysis = runtime.analysis.recompute_analysis(no_analyze=args.no_analyze)
+        state_after = None
+        if new_analysis and not args.no_analyze:
+            updated_original = bookings_by_id(new_analysis).get(original_id)
+            userdata_after = runtime.bookings.userdata_map()
+            state_after = analyze_split(
+                new_analysis,
+                updated_original or original_id,
+                userdata_after.get(original_id) or {},
+            )
+        remaining = bool(state_after and state_after.has_children)
         if args.json:
-            emit_json(response)
-        else:
-            print(f"Removed splits from {original_id}.")
-        runtime.analysis.recompute_analysis(no_analyze=args.no_analyze)
+            output: dict[str, Any] = {"response": response}
+            if state_after is not None:
+                output["splitConsistency"] = state_after.to_dict()
+            emit_json(output)
+            return 1 if remaining else 0
+        if remaining:
+            print(
+                f"Requested split removal from {original_id}, but split children still remain "
+                f"on the server ({len(state_after.children)})."
+            )
+            for issue in state_after.issues():
+                print(f"  - {issue}")
+            return 1
+        print(f"Removed splits from {original_id}.")
         return 0
 
 
@@ -196,12 +252,14 @@ class SplitsCommand(Command):
         index = bookings_by_id(analysis)
         original = index.get(original_id) or booking
         original_userdata = runtime.bookings.userdata_map().get(original_id) or {}
+        split_state = analyze_split(analysis, original, original_userdata)
         children = ((original.get("analysisSa") or {}).get("split") or {}).get("children") or []
         if args.json:
             emit_json({
                 "original": original,
                 "userdata": original_userdata,
                 "children": [index.get(child_id) for child_id in children],
+                "consistency": split_state.to_dict(),
             })
             return 0
         main, sub, is_custom = eff_category(original)
@@ -229,4 +287,11 @@ class SplitsCommand(Command):
             print_table(["ID", "DATE", "AMOUNT", "CATEGORY", "COUNTERPARTY"], rows, right_align=(2,))
         if original_userdata.get("splits"):
             print("\nUserdata splits:", json.dumps(original_userdata.get("splits"), ensure_ascii=False))
+        if split_state.is_inconsistent:
+            print("\nWARNING: split state is inconsistent:")
+            for issue in split_state.issues():
+                print(f"  - {issue}")
+            print("  The server cannot safely remove untracked split children via the normal API.")
+        else:
+            print("\nSplit state: consistent.")
         return 0
