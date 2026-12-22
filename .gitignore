@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Build outputs
+build/
+dist/
+*.spec
+
+# Virtual environments
+.venv/
+venv/
+
+# Local user state / secrets
+.env
+state.json
+finanzguru-user-*.json
+*.xlsx
