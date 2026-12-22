@@ -1,7 +1,8 @@
 # finanzguru-cli
 
 Unofficial Finanzguru command-line client — log in, export Excel, and manage bookings,
-splits, contracts, categories, tags, planned bookings and predictions from your terminal.
+splits, refunds, contracts, categories, tags, planned bookings and predictions from your
+terminal.
 
 > **Unofficial:** reverse-engineered from the Finanzguru Android app. Use at your own risk
 > and keep `~/.config/finanzguru/state.json` (tokens) and `~/.cache/finanzguru/` (financial
@@ -61,7 +62,7 @@ finanzguru version             # show installed version and update status
 finanzguru version --offline   # show installed version without contacting GitHub
 finanzguru update              # update to the latest release
 finanzguru update --check      # only show current/latest version
-finanzguru update --version v0.4.0   # install a specific release
+finanzguru update --version v0.5.0   # install a specific release
 finanzguru update --force      # reinstall current release
 ```
 
@@ -122,6 +123,13 @@ finanzguru split <ID> --equal 3
 finanzguru splits <ID>
 finanzguru unsplit <ID>
 
+# --- Refunds (mark a positive transaction as a refund of an expense) ---
+finanzguru refunds list
+finanzguru refunds list --unlinked
+finanzguru refunds link <REFUND_ID> <ORIGINAL_ID>
+finanzguru refunds link <REFUND_ID> <ORIGINAL_ID> --force  # split original / reassign
+finanzguru refunds unlink <REFUND_ID_OR_ORIGINAL_ID>
+
 # --- CLI maintenance ---
 finanzguru update
 finanzguru update --check
@@ -167,6 +175,19 @@ Useful flags on any command:
 - `--no-cache` — disable local cache
 - `--no-analyze` — skip the automatic post-mutation `POST /analysis`
 
+**Refunds:** Finanzguru links a positive refund booking to its original expense booking
+via `bookings-userdata.refundOriginalBookingId` (pointing at the split parent for split
+originals); the backend then exposes `analysisSa.refund` on both sides and detects
+unmatched refund suggestions as `potentialOriginalBookingIds`. `refunds link` sends the
+same multi-booking `PATCH /bookings-userdata` payload as the app and clears conflicting
+`balanceExt`/`counterBookingId` fields. `refunds unlink` on an automatically detected link
+sets `shouldNotConnectRefundAutomatically: true` (so the app will not reconnect it), while
+manually linked refunds have `refundOriginalBookingId` cleared. Linking a split original
+requires `--force` and leaves the split itself untouched; pass a split child as the
+original and the CLI targets its parent automatically. `counterBookingId` transfer
+linking is a separate concept and is not changed by `refunds` unless it conflicts with a
+new refund link.
+
 **Split safety:** `split`, `split --force`, and `unsplit` validate
 `analysisSa.split.children` against `bookings-userdata.splits` before mutating. If orphan
 split children or a mismatched/opposite-sign remainder are detected, they refuse the
@@ -181,7 +202,7 @@ Run `finanzguru <command> --help` for every option.
 ### macOS / Linux (`install.sh`)
 
 ```bash
-curl -fsSL .../install.sh | sh -s -- --version v0.4.0
+curl -fsSL .../install.sh | sh -s -- --version v0.5.0
 curl -fsSL .../install.sh | sh -s -- --dir "$HOME/bin"
 curl -fsSL .../install.sh | sh -s -- --system       # /usr/local/bin, may need sudo
 curl -fsSL .../install.sh | sh -s -- --from-source  # force local build
@@ -205,7 +226,7 @@ temporary venv.
 ```powershell
 irm https://raw.githubusercontent.com/soheilrt/finanzguru-cli/main/install.ps1 -OutFile install.ps1
 notepad install.ps1
-.\install.ps1 -Version v0.4.0 -InstallDir "$env:LOCALAPPDATA\Programs\finanzguru"
+.\install.ps1 -Version v0.5.0 -InstallDir "$env:LOCALAPPDATA\Programs\finanzguru"
 .\install.ps1 -FromSource
 .\install.ps1 -NoFallback
 ```
@@ -277,7 +298,7 @@ GitHub Actions (`.github/workflows/build.yml`) runs tests and builds:
 Push a tag to build and publish a GitHub release:
 
 ```bash
-git tag v0.4.0 && git push origin v0.4.0
+git tag v0.5.0 && git push origin v0.5.0
 ```
 
 ## Architecture

@@ -270,6 +270,13 @@ class ShowCommand(Command):
                 print("split warning     split state is INCONSISTENT:")
                 for issue in split_state.issues():
                     print(f"                  - {issue}")
+        refund = analysis_sa.get("refund") or {}
+        if refund:
+            combined["refund"] = refund
+            print(f"refund            original={refund.get('originalBookingId') or '-'} "
+                  f"refunds={refund.get('refundBookingIds') or []} "
+                  f"auto={'yes' if refund.get('connectedAutomatically') else 'no'} "
+                  f"potential={refund.get('potentialOriginalBookingIds') or []}")
         print(f"tags              {', '.join(combined['tags']) or '-'}")
         print(f"note              {(userdata or {}).get('note') or '-'}")
         if userdata:

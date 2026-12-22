@@ -8,6 +8,7 @@ from .categories import CategoriesCommand, CategorizeCommand
 from .contracts import ContractsCommand
 from .data import AccountsCommand, AnalysisCommand, CacheCommand, ExportCommand, RawCommand, SyncCommand
 from .planned import PlannedCommand
+from .refunds import RefundsCommand
 from .splits import SplitCommand, SplitsCommand, UnsplitCommand
 from .tags import TagsCommand
 from .update import UpdateCommand, VersionCommand
@@ -33,6 +34,7 @@ def default_commands():
         SplitCommand(),
         UnsplitCommand(),
         SplitsCommand(),
+        RefundsCommand(),
         TagsCommand(),
         CategoriesCommand(),
         ContractsCommand(),

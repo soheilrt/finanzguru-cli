@@ -44,6 +44,13 @@ class BookingService:
             body=body,
         )
 
+    def patch_userdata(self, updates: dict[str, dict]) -> Any:
+        """Bulk-patch booking userdata (PATCH /bookings-userdata, body {updates})."""
+        return self.client.patch(
+            f"{self._user_path}/bookings-userdata",
+            body={"updates": updates},
+        )
+
     def delete_userdata(self, booking_id: str) -> Any:
         return self.client.delete(f"{self._user_path}/bookings-userdata/{self._quote(booking_id)}")
 
