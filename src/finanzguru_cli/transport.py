@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 import urllib.error
 import urllib.request
+import zlib
 from typing import Any
 
 from .errors import ApiError
@@ -22,7 +24,20 @@ class HttpTransport:
         effective_timeout = self.timeout if timeout is None else timeout
         try:
             with urllib.request.urlopen(request, timeout=effective_timeout) as response:
-                return response.status, dict(response.headers.items()), response.read()
+                headers_out = dict(response.headers.items())
+                body = response.read()
+                encoding = str(
+                    response.headers.get("Content-Encoding")
+                    or headers_out.get("content-encoding") or ""
+                ).lower()
+                if "gzip" in encoding:
+                    body = gzip.decompress(body)
+                elif "deflate" in encoding:
+                    try:
+                        body = zlib.decompress(body)
+                    except zlib.error:
+                        body = zlib.decompress(body, -zlib.MAX_WBITS)
+                return response.status, headers_out, body
         except urllib.error.HTTPError as exc:
             try:
                 body = exc.read().decode("utf-8", "replace")

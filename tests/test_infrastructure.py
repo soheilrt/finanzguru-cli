@@ -128,5 +128,57 @@ class ApiErrorTests(unittest.TestCase):
         self.assertIn("not found", str(error))
 
 
+class TransportTests(unittest.TestCase):
+    def test_gzip_response_is_decoded(self):
+        import gzip
+        from unittest.mock import patch
+
+        from finanzguru_cli.transport import HttpTransport
+
+        payload = b'{"ok": true}'
+
+        class FakeHeaders:
+            def __init__(self, values):
+                self.values = {key.lower(): value for key, value in values.items()}
+
+            def items(self):
+                return list(self.values.items())
+
+            def get(self, key, default=None):
+                return self.values.get(key.lower(), default)
+
+        class FakeResponse:
+            status = 200
+
+            def __init__(self):
+                self.headers = FakeHeaders({"Content-Encoding": "gzip"})
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc_info):
+                return False
+
+            def read(self):
+                return gzip.compress(payload)
+
+        with patch("finanzguru_cli.transport.urllib.request.urlopen",
+                   return_value=FakeResponse()):
+            status, _, body = HttpTransport().raw("GET", "https://example.test")
+        self.assertEqual(status, 200)
+        self.assertEqual(body, payload)
+
+    def test_client_requests_gzip(self):
+        import tempfile
+        from pathlib import Path
+
+        from finanzguru_cli.client import FinanzguruClient
+
+        with tempfile.TemporaryDirectory() as tmp:
+            client = FinanzguruClient(Path(tmp) / "state.json")
+            headers = client.headers("token", include_device=False)
+            self.assertEqual(headers["Accept-Encoding"], "gzip")
+
+
 if __name__ == "__main__":
     unittest.main()

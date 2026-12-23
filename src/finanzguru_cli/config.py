@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 APP_NAME = "finanzguru"
-APP_VERSION = "0.7.1"
+APP_VERSION = "0.7.2"
 
 API_BASE = "https://api1.finanzguru.de"
 AUTH_URL = f"{API_BASE}/auth"
@@ -31,7 +31,7 @@ USER_AGENT = (
 
 DEFAULT_STATE = Path.home() / ".config" / "finanzguru" / "state.json"
 DEFAULT_CACHE = Path.home() / ".cache" / "finanzguru"
-DEFAULT_CACHE_TTL = float(os.environ.get("FINANZGURU_CACHE_TTL", "300"))
+DEFAULT_CACHE_TTL = float(os.environ.get("FINANZGURU_CACHE_TTL", "1800"))
 
 CONSENT_ERROR_STATUSES = {
     "CONSENT_REQUEST_NOT_FOUND",

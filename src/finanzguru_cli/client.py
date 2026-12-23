@@ -106,6 +106,7 @@ class FinanzguruClient:
                 include_device: bool = True) -> dict:
         headers = {
             "Accept": accept,
+            "Accept-Encoding": "gzip",
             "Authorization": f"Bearer {token}",
             "User-Agent": USER_AGENT,
             "X-Request-Id": str(uuid.uuid4()),
@@ -203,6 +204,9 @@ class FinanzguruClient:
         url = f"{BAC_URL}/user/{uid}/booking-export"
         for attempt in range(2):
             headers = self.headers(self.access_token(), accept="*/*", include_device=False)
+            # The export download writes response bytes directly to disk, so
+            # keep it uncompressed rather than relying on transport decoding.
+            headers["Accept-Encoding"] = "identity"
             request = urllib.request.Request(url, headers=headers, method="GET")
             tmp_path = out_path.with_suffix(out_path.suffix + ".part")
             try:

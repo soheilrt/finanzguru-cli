@@ -62,7 +62,7 @@ finanzguru version             # show installed version and update status
 finanzguru version --offline   # show installed version without contacting GitHub
 finanzguru update              # update to the latest release
 finanzguru update --check      # only show current/latest version
-finanzguru update --version v0.7.1   # install a specific release
+finanzguru update --version v0.7.2   # install a specific release
 finanzguru update --force      # reinstall current release
 ```
 
@@ -266,7 +266,7 @@ Run `finanzguru <command> --help` for every option.
 ### macOS / Linux (`install.sh`)
 
 ```bash
-curl -fsSL .../install.sh | sh -s -- --version v0.7.1
+curl -fsSL .../install.sh | sh -s -- --version v0.7.2
 curl -fsSL .../install.sh | sh -s -- --dir "$HOME/bin"
 curl -fsSL .../install.sh | sh -s -- --system       # /usr/local/bin, may need sudo
 curl -fsSL .../install.sh | sh -s -- --from-source  # force local build
@@ -290,7 +290,7 @@ temporary venv.
 ```powershell
 irm https://raw.githubusercontent.com/soheilrt/finanzguru-cli/main/install.ps1 -OutFile install.ps1
 notepad install.ps1
-.\install.ps1 -Version v0.7.1 -InstallDir "$env:LOCALAPPDATA\Programs\finanzguru"
+.\install.ps1 -Version v0.7.2 -InstallDir "$env:LOCALAPPDATA\Programs\finanzguru"
 .\install.ps1 -FromSource
 .\install.ps1 -NoFallback
 ```
@@ -305,7 +305,7 @@ Environment overrides for both installers: `FINANZGURU_VERSION`,
 | Linux / macOS binary | `~/.local/bin/finanzguru` (or `--dir`) |
 | Windows binary | `%LOCALAPPDATA%\Programs\finanzguru\finanzguru.exe` |
 | Login tokens/state | `~/.config/finanzguru/state.json` (mode `0600`) |
-| API cache | `~/.cache/finanzguru/<uid>/` (mode `0700`/`0600`, TTL 5 min) |
+| API cache | `~/.cache/finanzguru/<uid>/` (mode `0700`/`0600`, TTL 30 min) |
 | Config env | `FINANZGURU_CACHE_TTL`, `FINANZGURU_EMAIL`, `FINANZGURU_ACCESS_TOKEN`, `FINANZGURU_REFRESH_TOKEN` |
 
 ## Troubleshooting
@@ -362,7 +362,7 @@ GitHub Actions (`.github/workflows/build.yml`) runs tests and builds:
 Push a tag to build and publish a GitHub release:
 
 ```bash
-git tag v0.7.1 && git push origin v0.7.1
+git tag v0.7.2 && git push origin v0.7.2
 ```
 
 ## Architecture
