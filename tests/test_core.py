@@ -142,8 +142,8 @@ class CliParserTests(unittest.TestCase):
     def test_registry_has_commands(self):
         names = {command.name for command in default_commands()}
         for expected in ("login", "export", "bookings", "edit", "split", "refunds", "stats",
-                         "budgets", "tags", "categories", "contracts", "planned", "raw",
-                         "cache", "update"):
+                         "budgets", "transfers", "tags", "categories", "contracts", "planned",
+                         "raw", "cache", "update"):
             self.assertIn(expected, names)
 
     def test_parser_builds(self):

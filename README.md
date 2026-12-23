@@ -1,8 +1,8 @@
 # finanzguru-cli
 
 Unofficial Finanzguru command-line client — log in, export Excel, and manage bookings,
-splits, refunds, budgets, custom statistics, contracts, categories, tags, planned
-bookings and predictions from your terminal.
+splits, refunds, transfers, budgets, custom statistics, contracts, categories, tags,
+planned bookings and predictions from your terminal.
 
 > **Unofficial:** reverse-engineered from the Finanzguru Android app. Use at your own risk
 > and keep `~/.config/finanzguru/state.json` (tokens) and `~/.cache/finanzguru/` (financial
@@ -62,7 +62,7 @@ finanzguru version             # show installed version and update status
 finanzguru version --offline   # show installed version without contacting GitHub
 finanzguru update              # update to the latest release
 finanzguru update --check      # only show current/latest version
-finanzguru update --version v0.6.0   # install a specific release
+finanzguru update --version v0.7.0   # install a specific release
 finanzguru update --force      # reinstall current release
 ```
 
@@ -129,6 +129,15 @@ finanzguru refunds list --unlinked
 finanzguru refunds link <REFUND_ID> <ORIGINAL_ID>
 finanzguru refunds link <REFUND_ID> <ORIGINAL_ID> --force  # split original / reassign
 finanzguru refunds unlink <REFUND_ID_OR_ORIGINAL_ID>
+
+# --- Transfers between accounts (mark balance-ext / attach counter booking) ---
+finanzguru transfers list
+finanzguru transfers list --booking <ID>
+finanzguru transfers link <OUTGOING_ID> <INCOMING_ID>
+finanzguru transfers link <ID_A> <ID_B> --force  # reassign / allow amount mismatch
+finanzguru transfers unlink <ID>
+finanzguru transfers mark <ID>    # standalone balance-ext (breaks any pair)
+finanzguru transfers unmark <ID>  # clear transfer mark and any pair
 
 # --- Custom statistics / analysis configurations ---
 finanzguru stats list
@@ -207,6 +216,19 @@ original and the CLI targets its parent automatically. `counterBookingId` transf
 linking is a separate concept and is not changed by `refunds` unless it conflicts with a
 new refund link.
 
+**Transfers:** `transfers` (`transfer`, `counter-bookings`) manages internal transfers
+between your own accounts on existing transactions. Finanzguru stores the link one-sided
+as `counterBookingId` in booking userdata and derives `balanceExt` plus the reciprocal
+counter booking in analysis. `transfers link A B` clears `balanceExt` and stores
+`counterBookingId = B` on A while clearing B's existing link (matching the app); it
+requires opposite-sign equal amounts unless `--force`, and refuses to steal an existing
+link without `--force`. `transfers unlink <ID>` clears the pair and `balanceExt`;
+`transfers mark <ID>` breaks any pair and marks the booking as a standalone
+balance-external transaction; `transfers unmark <ID>` clears both. `edit --balance-ext` /
+`--no-balance-ext` use the same app-equivalent cleanup for any linked partner, and `show`
+displays the transfer partner (also in JSON as `transfer`). This marks/links existing
+transactions; it does not initiate an actual bank transfer between accounts.
+
 **Statistics:** `stats` (`statistics`, `pfm`) manages the Finanzguru app's custom analysis
 configurations. Chart types are `BAR`, `PIE`, `AVERAGE_PIE` (main category only) and
 `CASHFLOW`; durations are `WEEKS`, `MONTHS`, `QUARTERS` and `YEARS`. `--group-by` applies
@@ -242,7 +264,7 @@ Run `finanzguru <command> --help` for every option.
 ### macOS / Linux (`install.sh`)
 
 ```bash
-curl -fsSL .../install.sh | sh -s -- --version v0.6.0
+curl -fsSL .../install.sh | sh -s -- --version v0.7.0
 curl -fsSL .../install.sh | sh -s -- --dir "$HOME/bin"
 curl -fsSL .../install.sh | sh -s -- --system       # /usr/local/bin, may need sudo
 curl -fsSL .../install.sh | sh -s -- --from-source  # force local build
@@ -266,7 +288,7 @@ temporary venv.
 ```powershell
 irm https://raw.githubusercontent.com/soheilrt/finanzguru-cli/main/install.ps1 -OutFile install.ps1
 notepad install.ps1
-.\install.ps1 -Version v0.6.0 -InstallDir "$env:LOCALAPPDATA\Programs\finanzguru"
+.\install.ps1 -Version v0.7.0 -InstallDir "$env:LOCALAPPDATA\Programs\finanzguru"
 .\install.ps1 -FromSource
 .\install.ps1 -NoFallback
 ```
@@ -338,7 +360,7 @@ GitHub Actions (`.github/workflows/build.yml`) runs tests and builds:
 Push a tag to build and publish a GitHub release:
 
 ```bash
-git tag v0.6.0 && git push origin v0.6.0
+git tag v0.7.0 && git push origin v0.7.0
 ```
 
 ## Architecture

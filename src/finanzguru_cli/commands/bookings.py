@@ -17,6 +17,10 @@ from ..domain.resolvers import (
     tag_names_for,
 )
 from ..domain.splits import analyze_split
+from ..domain.transfers import (
+    booking_transfer_info,
+    build_balance_ext_updates,
+)
 from ..domain.views import booking_to_dict
 from ..formatting import (
     emit_json,
@@ -231,12 +235,14 @@ class ShowCommand(Command):
         contract = contract_for_group(contracts_list, group.get("id")) if group else None
         combined = booking_to_dict(booking, userdata, group, tags_by_id, contract)
         analysis_sa = booking.get("analysisSa") or {}
+        booking_index = bookings_by_id(analysis)
+        transfer = booking_transfer_info(booking, booking_index, userdata)
+        combined["transfer"] = transfer
         split = analysis_sa.get("split") or {}
         split_state = None
         if split:
-            index = bookings_by_id(analysis)
             parent_id = split.get("parent") or booking_id
-            parent_booking = index.get(parent_id) or booking
+            parent_booking = booking_index.get(parent_id) or booking
             parent_userdata = userdata_map.get(parent_id) or {}
             split_state = analyze_split(analysis, parent_booking, parent_userdata)
             combined["splitConsistency"] = split_state.to_dict()
@@ -253,6 +259,21 @@ class ShowCommand(Command):
         print(f"category          {combined['mainCategory']} / {combined['subCategory']}"
               + (" (custom)" if combined["subCategoryIsCustom"] else ""))
         print(f"balanceExt        {'yes' if analysis_sa.get('balanceExt') else 'no'}")
+        if transfer.get("paired"):
+            partner = transfer.get("partner") or {}
+            print(
+                f"transfer          partner={transfer.get('counterBookingId')} "
+                f"date={partner.get('date') or '-'} "
+                f"amount={partner.get('amount')} "
+                f"counterparty={partner.get('counterparty') or '-'}"
+            )
+        elif transfer.get("storedCounterBookingId"):
+            print(
+                f"transfer          stored counterBookingId={transfer.get('storedCounterBookingId')} "
+                "(not yet reflected in analysis)"
+            )
+        elif transfer.get("balanceExt"):
+            print("transfer          standalone balance-external (no counter booking)")
         print(f"excludedInMAI     {'yes' if analysis_sa.get('excludedInMAI') else 'no'}")
         print(f"excludedInContract {'yes' if analysis_sa.get('excludedInContract') else 'no'}")
         if group:
@@ -312,8 +333,9 @@ class EditCommand(Command):
                             help="Exclude the booking from contract recognition")
         parser.add_argument("--include-contract", dest="excluded_contract", action="store_false")
         parser.add_argument("--balance-ext", dest="balance_ext", action="store_true", default=None,
-                            help="Mark the booking as balance-external (counter booking)")
-        parser.add_argument("--no-balance-ext", dest="balance_ext", action="store_false")
+                            help="Mark as balance-external/transfer (clears any counter-booking link)")
+        parser.add_argument("--no-balance-ext", dest="balance_ext", action="store_false",
+                            help="Clear balance-external/transfer marking and any counter-booking link")
         parser.add_argument("--exclude-prediction", dest="excluded_prediction", action="store_true", default=None,
                             help="Exclude the booking from predictions (PUT exclude-prediction)")
         parser.add_argument("--include-prediction", dest="excluded_prediction", action="store_false",
@@ -333,11 +355,13 @@ class EditCommand(Command):
         analysis = runtime.analysis.get_analysis()
         booking = runtime.bookings.resolve(args.booking_id)
         booking_id = booking["id"]
-        existing = dict(runtime.bookings.userdata_map().get(booking_id) or {})
+        userdata_map = runtime.bookings.userdata_map()
+        existing = dict(userdata_map.get(booking_id) or {})
         tags_list = runtime.analysis.get_tags()
         new_userdata = {key: value for key, value in existing.items() if key != "id"}
         changed: dict[str, Any] = {}
         prediction_changed: bool | None = None
+        collateral_updates: dict[str, dict] = {}
 
         if args.note is not None:
             new_userdata["note"] = args.note
@@ -352,8 +376,26 @@ class EditCommand(Command):
             new_userdata["excludedInContract"] = bool(args.excluded_contract)
             changed["excludedInContract"] = bool(args.excluded_contract)
         if args.balance_ext is not None:
-            new_userdata["balanceExt"] = bool(args.balance_ext)
-            changed["balanceExt"] = bool(args.balance_ext)
+            for item in args.set or []:
+                if "=" in item and item.split("=", 1)[0].strip() in ("balanceExt", "counterBookingId"):
+                    raise ValueError(
+                        "Use --balance-ext/--no-balance-ext or `finanzguru transfers` "
+                        "instead of raw --set for transfer fields."
+                    )
+            value = bool(args.balance_ext)
+            transfer_updates = build_balance_ext_updates(
+                analysis, booking, value, userdata_map,
+            )
+            collateral_updates = {
+                item_id: update
+                for item_id, update in transfer_updates.items()
+                if item_id != booking_id
+            }
+            new_userdata["balanceExt"] = value
+            if "counterBookingId" in new_userdata:
+                new_userdata.pop("counterBookingId", None)
+                changed["counterBookingId"] = None
+            changed["balanceExt"] = value
         if args.excluded_prediction is not None:
             prediction_changed = bool(args.excluded_prediction)
             changed["excludedInPredictions"] = prediction_changed
@@ -413,6 +455,9 @@ class EditCommand(Command):
             output: dict[str, Any] = {"bookingId": booking_id, "changes": changed}
             if userdata_changed:
                 output["body"] = new_userdata
+            if collateral_updates:
+                output["collateralPath"] = f"/bac/v4/user/{runtime.client.uid}/bookings-userdata"
+                output["collateralUpdates"] = collateral_updates
             if prediction_changed is not None:
                 output["predictionBody"] = {"excludedInPredictions": prediction_changed}
             emit_json(output)
@@ -420,6 +465,9 @@ class EditCommand(Command):
 
         response = None
         prediction_response = None
+        collateral_response = None
+        if collateral_updates:
+            collateral_response = runtime.bookings.patch_userdata(collateral_updates)
         if userdata_changed:
             response = runtime.bookings.put_userdata(booking_id, new_userdata)
         if prediction_changed is not None:
@@ -429,6 +477,9 @@ class EditCommand(Command):
             if userdata_changed:
                 output["userdata"] = new_userdata
                 output["response"] = response
+            if collateral_updates:
+                output["collateralUpdates"] = collateral_updates
+                output["collateralResponse"] = collateral_response
             if prediction_changed is not None:
                 output["predictionResponse"] = prediction_response
             emit_json(output)

@@ -13,6 +13,7 @@ from .refunds import RefundsCommand
 from .splits import SplitCommand, SplitsCommand, UnsplitCommand
 from .statistics import StatisticsCommand
 from .tags import TagsCommand
+from .transfers import TransfersCommand
 from .update import UpdateCommand, VersionCommand
 
 
@@ -39,6 +40,7 @@ def default_commands():
         RefundsCommand(),
         StatisticsCommand(),
         BudgetsCommand(),
+        TransfersCommand(),
         TagsCommand(),
         CategoriesCommand(),
         ContractsCommand(),
