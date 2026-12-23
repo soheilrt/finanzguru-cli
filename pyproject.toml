@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "finanzguru-cli"
-version = "0.7.3"
+version = "0.8.0"
 description = "Unofficial Finanzguru CLI client (login, export, transactions, splits, refunds, transfers, stats, budgets, contracts, categories, tags)"
 readme = "README.md"
 requires-python = ">=3.10"

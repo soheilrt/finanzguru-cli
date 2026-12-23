@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""Build finanzguru locally from the checked-out source tree and install the binary.
+"""Build finanzguru locally from the checked-out source tree and install it.
 
 Used by install.sh / install.ps1 when building from source (or as an automatic
-fallback when no prebuilt release asset is available for the machine).  Creates
-a temporary virtual environment, installs PyInstaller, builds the single-file
-executable, and copies it into the requested install directory.
+fallback when no prebuilt release asset is available for the machine). Creates
+a temporary virtual environment, installs PyInstaller, builds the executable,
+and installs it into the requested install directory.
+
+On POSIX platforms the default is a fast-startup onedir bundle at
+``<install_dir>/finanzguru.bundle`` exposed by a symlink at
+``<install_dir>/finanzguru``. Use ``--onefile`` to force the legacy single-file
+PyInstaller executable instead.
 """
 
 from __future__ import annotations
@@ -53,7 +58,12 @@ def main() -> int:
         "--target-arch", default=None,
         help="macOS only: x86_64 or arm64 (passed to scripts/build.py)",
     )
+    parser.add_argument(
+        "--onefile", action="store_true",
+        help="Build the legacy single-file executable instead of the faster onedir bundle (POSIX)",
+    )
     args = parser.parse_args()
+    use_onedir = os.name != "nt" and not args.onefile
 
     if not (ROOT / "src" / "finanzguru_cli").is_dir():
         print(f"error: source package not found under {ROOT / 'src'}", file=sys.stderr)
@@ -97,19 +107,57 @@ def main() -> int:
         ]
         if args.target_arch:
             build_command.extend(["--target-arch", args.target_arch])
+        if use_onedir:
+            build_command.append("--onedir")
         _run(build_command)
 
-        built = dist_dir / f"{args.name}{suffix}"
-        if not built.exists():
-            print(f"error: build completed but {built} was not produced", file=sys.stderr)
-            return 1
+        if use_onedir:
+            built_dir = dist_dir / args.name
+            built_binary = built_dir / args.name
+            if not built_binary.exists():
+                print(f"error: build completed but {built_binary} was not produced", file=sys.stderr)
+                return 1
+            bundle_dir = install_dir / f"{args.name}.bundle"
+            staging = install_dir / f".{args.name}.bundle.new.{os.getpid()}"
+            backup = install_dir / f".{args.name}.bundle.old.{os.getpid()}"
+            for path in (staging, backup):
+                if path.exists():
+                    shutil.rmtree(path)
+            shutil.copytree(built_dir, staging, symlinks=True)
+            os.chmod(staging / args.name, 0o755)
+            if bundle_dir.exists():
+                os.replace(bundle_dir, backup)
+            os.replace(staging, bundle_dir)
+            if backup.exists():
+                shutil.rmtree(backup)
+            link_tmp = install_dir / f".{args.name}.link.{os.getpid()}"
+            try:
+                link_tmp.unlink()
+            except FileNotFoundError:
+                pass
+            os.symlink(str(Path(bundle_dir.name) / args.name), link_tmp)
+            try:
+                if target.is_dir() and not target.is_symlink():
+                    shutil.rmtree(target)
+                os.replace(link_tmp, target)
+            finally:
+                try:
+                    link_tmp.unlink()
+                except FileNotFoundError:
+                    pass
+            print(f"Installed {target} -> {bundle_dir}")
+        else:
+            built = dist_dir / f"{args.name}{suffix}"
+            if not built.exists():
+                print(f"error: build completed but {built} was not produced", file=sys.stderr)
+                return 1
 
-        part = target.with_name(target.name + ".part")
-        shutil.copy2(built, part)
-        os.chmod(part, 0o755)
-        os.replace(part, target)
+            part = target.with_name(target.name + ".part")
+            shutil.copy2(built, part)
+            os.chmod(part, 0o755)
+            os.replace(part, target)
+            print(f"Installed {target}")
 
-    print(f"Installed {target}")
     subprocess.run([str(target), "--version"], check=False)
     return 0
 

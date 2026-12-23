@@ -26,7 +26,8 @@ powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/soh
 ```
 
 **macOS note:** there is currently no prebuilt macOS asset; the installer automatically
-falls back to a transparent local build from source. You need Python >= 3.10 installed
+falls back to a transparent local build from source as a fast-startup onedir bundle.
+You need Python >= 3.10 installed
 (`xcode-select --install` or python.org / Homebrew) and internet access. To force a local
 build anywhere:
 
@@ -62,7 +63,7 @@ finanzguru version             # show installed version and update status
 finanzguru version --offline   # show installed version without contacting GitHub
 finanzguru update              # update to the latest release
 finanzguru update --check      # only show current/latest version
-finanzguru update --version v0.7.3   # install a specific release
+finanzguru update --version v0.8.0   # install a specific release
 finanzguru update --force      # reinstall current release
 ```
 
@@ -271,7 +272,7 @@ Run `finanzguru <command> --help` for every option.
 ### macOS / Linux (`install.sh`)
 
 ```bash
-curl -fsSL .../install.sh | sh -s -- --version v0.7.3
+curl -fsSL .../install.sh | sh -s -- --version v0.8.0
 curl -fsSL .../install.sh | sh -s -- --dir "$HOME/bin"
 curl -fsSL .../install.sh | sh -s -- --system       # /usr/local/bin, may need sudo
 curl -fsSL .../install.sh | sh -s -- --from-source  # force local build
@@ -295,7 +296,7 @@ temporary venv.
 ```powershell
 irm https://raw.githubusercontent.com/soheilrt/finanzguru-cli/main/install.ps1 -OutFile install.ps1
 notepad install.ps1
-.\install.ps1 -Version v0.7.3 -InstallDir "$env:LOCALAPPDATA\Programs\finanzguru"
+.\install.ps1 -Version v0.8.0 -InstallDir "$env:LOCALAPPDATA\Programs\finanzguru"
 .\install.ps1 -FromSource
 .\install.ps1 -NoFallback
 ```
@@ -353,6 +354,11 @@ Local build + install helper:
 python scripts/install_source.py --install-dir "$HOME/.local/bin"
 ```
 
+On macOS/Linux this installs a fast-startup onedir bundle at
+`~/.local/bin/finanzguru.bundle` with a `~/.local/bin/finanzguru` symlink (startup
+is much faster than a PyInstaller onefile binary). Pass `--onefile` to the helper if
+you specifically need the legacy single-file layout.
+
 ### Release binaries
 
 GitHub Actions (`.github/workflows/build.yml`) runs tests and builds:
@@ -367,7 +373,7 @@ GitHub Actions (`.github/workflows/build.yml`) runs tests and builds:
 Push a tag to build and publish a GitHub release:
 
 ```bash
-git tag v0.7.3 && git push origin v0.7.3
+git tag v0.8.0 && git push origin v0.8.0
 ```
 
 ## Architecture

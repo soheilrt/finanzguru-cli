@@ -57,6 +57,23 @@ def asset_name_for_platform(system: str | None = None, machine: str | None = Non
     return None
 
 
+def source_install_dir_for_target(target: Path) -> Path:
+    """Return the CLI install directory for a frozen executable target.
+
+    POSIX source installs use an onedir bundle at ``<install_dir>/<name>.bundle``
+    with a launcher symlink at ``<install_dir>/<name>``; the running executable is
+    the bundle binary, so its installer directory is the symlink directory.
+    """
+    parent = target.parent
+    if (
+        os.name != "nt"
+        and parent.name.endswith(".bundle")
+        and (parent / "_internal").is_dir()
+    ):
+        return parent.parent
+    return parent
+
+
 class UpdateService:
     """Resolves GitHub releases and installs a newer CLI version."""
 
@@ -180,20 +197,21 @@ class UpdateService:
         temp_script = target.with_name(
             "finanzguru-install.ps1" if os.name == "nt" else "finanzguru-install.sh"
         )
+        install_dir = source_install_dir_for_target(target)
         if os.name == "nt":
             url = f"https://raw.githubusercontent.com/{self.repo}/{tag}/install.ps1"
             eprint("No prebuilt asset for this platform; downloading installer for local source build...")
             self.download(url, temp_script)
             command = [
                 "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(temp_script),
-                "-Version", tag, "-FromSource", "-InstallDir", str(target.parent), "-NoPathUpdate",
+                "-Version", tag, "-FromSource", "-InstallDir", str(install_dir), "-NoPathUpdate",
             ]
         else:
             url = f"https://raw.githubusercontent.com/{self.repo}/{tag}/install.sh"
             eprint("No prebuilt asset for this platform; downloading installer for local source build...")
             self.download(url, temp_script)
             command = [
-                "sh", str(temp_script), "--version", tag, "--from-source", "--dir", str(target.parent),
+                "sh", str(temp_script), "--version", tag, "--from-source", "--dir", str(install_dir),
             ]
         try:
             result = subprocess.run(command)

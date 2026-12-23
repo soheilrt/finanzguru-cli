@@ -3,7 +3,9 @@
 #
 # By default this downloads the prebuilt release asset. If that asset is not
 # available (or --from-source is passed), it transparently downloads the source
-# archive and builds the single-file binary locally with PyInstaller.
+# archive and builds a fast onedir bundle locally with PyInstaller (symlinked at
+# $INSTALL_DIR/finanzguru); pass --onefile to the helper if you need the legacy
+# single-file executable.
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/soheilrt/finanzguru-cli/main/install.sh | sh

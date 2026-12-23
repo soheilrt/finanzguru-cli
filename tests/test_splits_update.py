@@ -20,6 +20,7 @@ from finanzguru_cli.services.update import (
     is_newer_version,
     normalize_tag,
     parse_version,
+    source_install_dir_for_target,
 )
 
 
@@ -151,6 +152,20 @@ class UpdateHelpersTests(unittest.TestCase):
         self.assertEqual(asset_name_for_platform("Windows", "AMD64"), "finanzguru-windows-x86_64.exe")
         self.assertIsNone(asset_name_for_platform("Darwin", "arm64"))
         self.assertIsNone(asset_name_for_platform("Linux", "riscv64"))
+
+    def test_source_install_dir_for_bundle(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            install_dir = Path(tmp) / "bin"
+            bundle = install_dir / "finanzguru.bundle"
+            (bundle / "_internal").mkdir(parents=True)
+            exe = bundle / "finanzguru"
+            exe.write_text("")
+            self.assertEqual(source_install_dir_for_target(exe), install_dir)
+            legacy = install_dir / "finanzguru"
+            legacy.write_text("")
+            self.assertEqual(source_install_dir_for_target(legacy), install_dir)
 
     def test_update_command_parses(self):
         parser = build_parser()
