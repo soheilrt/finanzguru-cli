@@ -31,6 +31,10 @@ def add_common_arguments(parser: argparse.ArgumentParser) -> None:
         "--cache-dir", type=Path, default=None,
         help=f"Cache directory (default: {DEFAULT_CACHE})",
     )
+    group.add_argument(
+        "-v", "--verbose", action="store_true", default=False,
+        help="Verbose stderr diagnostics (also FINANZGURU_VERBOSE=1)",
+    )
 
 
 def add_mutation_arguments(parser: argparse.ArgumentParser) -> None:

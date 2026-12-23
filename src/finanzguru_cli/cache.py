@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .config import DEFAULT_CACHE, DEFAULT_CACHE_TTL
+from .log import format_bytes, log_debug, log_info
 
 
 @dataclass(frozen=True)
@@ -71,10 +72,25 @@ class CacheStore:
             except OSError:
                 pass
 
+    def _log_hit(self, uid: str, name: str, ttl: float | None) -> None:
+        path = self.file(uid, name)
+        try:
+            stat = path.stat()
+            age = max(0.0, time.time() - stat.st_mtime)
+            log_info(
+                f"cache hit: {name} (age {age:.0f}s, {format_bytes(stat.st_size)})"
+            )
+            effective_ttl = self.ttl if ttl is None else ttl
+            log_debug(f"cache file: {path} ttl={effective_ttl}")
+        except OSError:
+            log_info(f"cache hit: {name}")
+
     def write(self, uid: str, name: str, data: Any) -> None:
         path = self.file(uid, name)
         try:
-            self._write_atomic(path, json.dumps(data, ensure_ascii=False))
+            text = json.dumps(data, ensure_ascii=False)
+            self._write_atomic(path, text)
+            log_debug(f"cache write: {name} ({format_bytes(len(text.encode('utf-8')))})")
         except OSError as exc:
             print(f"Warning: could not write cache {path}: {exc}", file=sys.stderr)
 
@@ -127,13 +143,17 @@ class CacheStore:
                      policy: CachePolicy | None = None) -> Any:
         policy = policy or CachePolicy()
         if policy.force_refresh or policy.no_cache:
+            reason = "--no-cache" if policy.no_cache else "refresh"
+            log_info(f"cache bypass ({reason}): {name}")
             data = fetcher()
             if not policy.no_cache:
                 self.write(uid, name, data)
             return data
         cached = self.read(uid, name, policy.ttl)
         if cached is not None:
+            self._log_hit(uid, name, policy.ttl)
             return cached
+        log_info(f"cache miss: {name}")
         data = fetcher()
         self.write(uid, name, data)
         return data

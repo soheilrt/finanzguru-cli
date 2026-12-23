@@ -168,6 +168,30 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body, payload)
 
+class LoggingTests(unittest.TestCase):
+    def test_levels_go_to_stderr(self):
+        import contextlib
+        import io
+
+        from finanzguru_cli.log import configure_logging, log_debug, log_info
+
+        out = io.StringIO()
+        try:
+            configure_logging(False)
+            with contextlib.redirect_stderr(out):
+                log_info("hello info")
+                log_debug("hidden detail")
+            self.assertIn("hello info", out.getvalue())
+            self.assertNotIn("hidden detail", out.getvalue())
+
+            out = io.StringIO()
+            configure_logging(True)
+            with contextlib.redirect_stderr(out):
+                log_debug("shown detail")
+            self.assertIn("shown detail", out.getvalue())
+        finally:
+            configure_logging(False)
+
     def test_client_requests_gzip(self):
         import tempfile
         from pathlib import Path

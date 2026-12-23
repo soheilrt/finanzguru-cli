@@ -15,6 +15,7 @@ from .auth import OAuthService
 from .config import API_BASE, BAC_URL, DEFAULT_STATE, USER_AGENT
 from .errors import ApiError
 from .formatting import eprint
+from .log import log_debug, log_info
 from .state import StateStore, jwt_payload, token_expires_at, token_uid
 from .transport import HttpTransport
 
@@ -64,9 +65,11 @@ class FinanzguruClient:
         refresh_token = self.state.get("refresh_token")
         if not refresh_token:
             raise RuntimeError("No refresh token stored; cannot refresh. Run `finanzguru login ...`.")
+        log_info("refreshing access token")
         self.oauth.refresh_session(self.state, refresh_token, self.state_store)
         self.state = self.state_store.load()
         self._force_refresh = False
+        log_debug("access token refreshed and saved")
 
     def ensure_fresh(self, force: bool = False) -> None:
         self._check_session_present()
@@ -81,6 +84,8 @@ class FinanzguruClient:
                     "Access token is missing or expired and no refresh token is stored. "
                     "Run `finanzguru login ...` again."
                 )
+        else:
+            log_debug("access token is still valid")
 
     def access_token(self) -> str:
         self.ensure_fresh()
@@ -202,6 +207,7 @@ class FinanzguruClient:
     def download_export(self, out_path: Path) -> int:
         uid = urllib.parse.quote(self.uid)
         url = f"{BAC_URL}/user/{uid}/booking-export"
+        log_info(f"→ GET /bac/v4/user/{uid}/booking-export")
         for attempt in range(2):
             headers = self.headers(self.access_token(), accept="*/*", include_device=False)
             # The export download writes response bytes directly to disk, so
@@ -209,6 +215,7 @@ class FinanzguruClient:
             headers["Accept-Encoding"] = "identity"
             request = urllib.request.Request(url, headers=headers, method="GET")
             tmp_path = out_path.with_suffix(out_path.suffix + ".part")
+            started = time.perf_counter()
             try:
                 with urllib.request.urlopen(request, timeout=180) as response:
                     content_type = response.headers.get("Content-Type", "")
@@ -224,6 +231,10 @@ class FinanzguruClient:
                             handle.write(chunk)
                             total += len(chunk)
                 tmp_path.replace(out_path)
+                log_info(
+                    f"← 200 GET /bac/v4/user/{uid}/booking-export "
+                    f"({time.perf_counter() - started:.2f}s, {total:,} bytes)"
+                )
                 return total
             except urllib.error.HTTPError as exc:
                 body = exc.read().decode("utf-8", "replace")

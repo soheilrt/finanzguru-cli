@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 APP_NAME = "finanzguru"
-APP_VERSION = "0.7.2"
+APP_VERSION = "0.7.3"
 
 API_BASE = "https://api1.finanzguru.de"
 AUTH_URL = f"{API_BASE}/auth"

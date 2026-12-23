@@ -62,7 +62,7 @@ finanzguru version             # show installed version and update status
 finanzguru version --offline   # show installed version without contacting GitHub
 finanzguru update              # update to the latest release
 finanzguru update --check      # only show current/latest version
-finanzguru update --version v0.7.2   # install a specific release
+finanzguru update --version v0.7.3   # install a specific release
 finanzguru update --force      # reinstall current release
 ```
 
@@ -204,6 +204,11 @@ Useful flags on any command:
 - `--no-analyze` — skip the automatic post-mutation `POST /analysis`; the CLI marks
   server-side analysis as stale and transparently recomputes it on the next read command,
   so subsequent `show`/`bookings`/`analysis` output is never stale
+- `-v` / `--verbose` — extra stderr diagnostics (also `FINANZGURU_VERBOSE=1`)
+
+All diagnostics go to **stderr** (stdout stays clean for tables/JSON). By default the CLI
+logs cache hits/misses/bypasses, HTTP requests with status/timing/size, token refreshes,
+and analysis recomputations; `--verbose` adds cache paths/TTLs and request detail.
 
 **Refunds:** Finanzguru links a positive refund booking to its original expense booking
 via `bookings-userdata.refundOriginalBookingId` (pointing at the split parent for split
@@ -266,7 +271,7 @@ Run `finanzguru <command> --help` for every option.
 ### macOS / Linux (`install.sh`)
 
 ```bash
-curl -fsSL .../install.sh | sh -s -- --version v0.7.2
+curl -fsSL .../install.sh | sh -s -- --version v0.7.3
 curl -fsSL .../install.sh | sh -s -- --dir "$HOME/bin"
 curl -fsSL .../install.sh | sh -s -- --system       # /usr/local/bin, may need sudo
 curl -fsSL .../install.sh | sh -s -- --from-source  # force local build
@@ -290,7 +295,7 @@ temporary venv.
 ```powershell
 irm https://raw.githubusercontent.com/soheilrt/finanzguru-cli/main/install.ps1 -OutFile install.ps1
 notepad install.ps1
-.\install.ps1 -Version v0.7.2 -InstallDir "$env:LOCALAPPDATA\Programs\finanzguru"
+.\install.ps1 -Version v0.7.3 -InstallDir "$env:LOCALAPPDATA\Programs\finanzguru"
 .\install.ps1 -FromSource
 .\install.ps1 -NoFallback
 ```
@@ -362,7 +367,7 @@ GitHub Actions (`.github/workflows/build.yml`) runs tests and builds:
 Push a tag to build and publish a GitHub release:
 
 ```bash
-git tag v0.7.2 && git push origin v0.7.2
+git tag v0.7.3 && git push origin v0.7.3
 ```
 
 ## Architecture

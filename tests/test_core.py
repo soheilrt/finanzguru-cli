@@ -162,6 +162,8 @@ class CliParserTests(unittest.TestCase):
         self.assertEqual(_normalize_argv(["--json", "bookings", "--limit", "1"]),
                          ["bookings", "--limit", "1", "--json"])
         self.assertEqual(_normalize_argv(["bookings", "--limit", "1"]), ["bookings", "--limit", "1"])
+        self.assertEqual(_normalize_argv(["--verbose", "bookings", "--limit", "1"]),
+                         ["bookings", "--limit", "1", "--verbose"])
 
 
 if __name__ == "__main__":

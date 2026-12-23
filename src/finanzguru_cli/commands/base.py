@@ -9,6 +9,7 @@ from pathlib import Path
 
 from ..cache import CachePolicy, CacheStore
 from ..client import FinanzguruClient
+from ..log import log_debug
 from ..services.accounts import AccountService
 from ..services.analysis import AnalysisService
 from ..services.bookings import BookingService
@@ -71,6 +72,10 @@ class Runtime:
         policy = CachePolicy(
             force_refresh=bool(getattr(args, "refresh", False)),
             no_cache=bool(getattr(args, "no_cache", False)),
+        )
+        log_debug(
+            f"state={args.state} cache_dir={cache.base_dir} "
+            f"ttl={cache.ttl:g}s"
         )
         return cls(args=args, client=client, cache=cache, policy=policy)
 

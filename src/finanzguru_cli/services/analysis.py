@@ -8,7 +8,7 @@ from typing import Any, Callable
 from ..cache import CachePolicy, CacheStore
 from ..client import FinanzguruClient
 from ..errors import ApiError
-from ..formatting import eprint
+from ..log import log_debug, log_info
 
 SMALL_CACHE_FILES = ("userdata.json", "contracts.json", "tags.json", "custom-categories.json")
 
@@ -128,9 +128,10 @@ class AnalysisService:
     def recompute_analysis(self, *, no_analyze: bool = False) -> dict | None:
         """Ask the server to recompute analysis after a mutation and refresh caches."""
         if no_analyze:
+            log_info("analysis marked stale (--no-analyze); next read will refresh")
             self.mark_analysis_dirty()
             return None
-        eprint("Recomputing analysis...")
+        log_info("recomputing analysis...")
         started = time.time()
         try:
             analysis = self.client.post(f"{self._user_path}/analysis", body={}, timeout=180)
@@ -143,5 +144,6 @@ class AnalysisService:
         else:
             self.mark_analysis_dirty()
         self.invalidate_small_caches()
-        eprint(f"Analysis recomputed in {time.time() - started:.1f}s")
+        log_info(f"analysis recomputed in {time.time() - started:.1f}s")
+        log_debug(f"analysis bookings={len(analysis.get('bookings') or []) if isinstance(analysis, dict) else 0}")
         return analysis if isinstance(analysis, dict) else None
