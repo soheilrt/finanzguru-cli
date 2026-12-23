@@ -214,10 +214,14 @@ class RawCommand(Command):
         method = args.method.upper()
         if args.output:
             raw = client.request(method, path, body=body, raw=True, timeout=args.timeout)
+            if method != "GET":
+                runtime.analysis.mark_analysis_dirty()
             Path(args.output).write_bytes(raw)
             print(f"Wrote {len(raw):,} bytes to {args.output}")
             return 0
         result = client.request(method, path, body=body, timeout=args.timeout)
+        if method != "GET":
+            runtime.analysis.mark_analysis_dirty()
         if isinstance(result, str):
             print(result)
         elif result is None:
@@ -256,8 +260,14 @@ class CacheCommand(Command):
         if args.action == "refresh":
             runtime = Runtime.from_args(args)
             analysis_service = runtime.analysis
+            if analysis_service.is_analysis_dirty():
+                analysis = analysis_service.recompute_analysis()
+                if not isinstance(analysis, dict) or "bookings" not in analysis:
+                    analysis = analysis_service.fetch_analysis()
+            else:
+                analysis = analysis_service.fetch_analysis()
             data = {
-                "analysis.json": analysis_service.fetch_analysis(),
+                "analysis.json": analysis,
                 "userdata.json": analysis_service.fetch_userdata(),
                 "contracts.json": analysis_service.fetch_contracts(),
                 "tags.json": analysis_service.fetch_tags(),
@@ -266,6 +276,7 @@ class CacheCommand(Command):
             }
             for name, value in data.items():
                 analysis_service.put_cache(name, value)
+            analysis_service.cache.clear_dirty(runtime.client.uid, "analysis.json")
             print(f"Refreshed {len(data)} cached datasets for uid={runtime.client.uid} in "
                   f"{runtime.cache.directory(runtime.client.uid)}")
             return 0

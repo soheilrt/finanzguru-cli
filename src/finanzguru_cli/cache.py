@@ -7,6 +7,7 @@ import os
 import shutil
 import sys
 import time
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -48,21 +49,32 @@ class CacheStore:
         except Exception:
             return None
 
-    def write(self, uid: str, name: str, data: Any) -> None:
-        path = self.file(uid, name)
+    def _write_atomic(self, path: Path, text: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            try:
-                os.chmod(path.parent, 0o700)
-            except OSError:
-                pass
-            tmp = path.with_name(path.name + ".tmp")
-            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            os.chmod(path.parent, 0o700)
+        except OSError:
+            pass
+        tmp = path.with_name(f".{path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
+        try:
+            tmp.write_text(text, encoding="utf-8")
             try:
                 os.chmod(tmp, 0o600)
             except OSError:
                 pass
             tmp.replace(path)
+        finally:
+            try:
+                tmp.unlink()
+            except FileNotFoundError:
+                pass
+            except OSError:
+                pass
+
+    def write(self, uid: str, name: str, data: Any) -> None:
+        path = self.file(uid, name)
+        try:
+            self._write_atomic(path, json.dumps(data, ensure_ascii=False))
         except OSError as exc:
             print(f"Warning: could not write cache {path}: {exc}", file=sys.stderr)
 
@@ -74,12 +86,42 @@ class CacheStore:
         except OSError:
             pass
 
+    def mark_dirty(self, uid: str, name: str) -> None:
+        path = self.file(uid, f"{name}.dirty")
+        try:
+            self._write_atomic(path, str(time.time()))
+        except OSError as exc:
+            print(f"Warning: could not write cache marker {path}: {exc}", file=sys.stderr)
+
+    def is_dirty(self, uid: str, name: str) -> bool:
+        return self.file(uid, f"{name}.dirty").exists()
+
+    def clear_dirty(self, uid: str, name: str) -> None:
+        try:
+            self.file(uid, f"{name}.dirty").unlink()
+        except FileNotFoundError:
+            pass
+        except OSError:
+            pass
+
     def clear_all(self, uid: str) -> bool:
         directory = self.directory(uid)
-        if directory.exists():
-            shutil.rmtree(directory)
-            return True
-        return False
+        if not directory.exists():
+            return False
+        removed = False
+        for child in list(directory.iterdir()):
+            # Dirty markers are correctness metadata, not cache data; keep them
+            # so a later read still refreshes stale server-side analysis.
+            if child.is_file() and child.name.endswith(".dirty"):
+                continue
+            if child.is_dir():
+                shutil.rmtree(child)
+            else:
+                child.unlink()
+            removed = True
+        if removed and not any(directory.iterdir()):
+            directory.rmdir()
+        return removed
 
     def get_or_fetch(self, uid: str, name: str, fetcher: Callable[[], Any],
                      policy: CachePolicy | None = None) -> Any:

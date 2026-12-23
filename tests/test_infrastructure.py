@@ -40,6 +40,66 @@ class CacheTests(unittest.TestCase):
             store.clear("uid", "analysis.json")
             self.assertIsNone(store.read("uid", "analysis.json"))
 
+    def test_dirty_marker_survives_cache_clear(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = CacheStore(Path(tmp), ttl=300)
+            store.write("uid", "analysis.json", {"bookings": []})
+            store.mark_dirty("uid", "analysis.json")
+            self.assertTrue(store.is_dirty("uid", "analysis.json"))
+            self.assertTrue(store.clear_all("uid"))
+            self.assertIsNone(store.read("uid", "analysis.json"))
+            self.assertTrue(store.is_dirty("uid", "analysis.json"))
+            store.clear_dirty("uid", "analysis.json")
+            self.assertFalse(store.is_dirty("uid", "analysis.json"))
+
+
+class AnalysisCacheTests(unittest.TestCase):
+    class FakeClient:
+        uid = "uid"
+
+        def __init__(self):
+            self.gets = 0
+            self.posts = 0
+
+        def get(self, path, **kwargs):
+            self.gets += 1
+            return {"bookings": [{"id": f"get-{self.gets}"}]}
+
+        def post(self, path, body=None, **kwargs):
+            self.posts += 1
+            return {"bookings": [{"id": f"post-{self.posts}"}]}
+
+    def test_no_analyze_marks_dirty_and_next_read_recomputes(self):
+        from finanzguru_cli.services.analysis import AnalysisService
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = CacheStore(Path(tmp), ttl=300)
+            client = self.FakeClient()
+            service = AnalysisService(client, store, CachePolicy())
+            self.assertIsNone(service.recompute_analysis(no_analyze=True))
+            self.assertTrue(service.is_analysis_dirty())
+            data = service.get_analysis()
+            self.assertEqual(data["bookings"][0]["id"], "post-1")
+            self.assertEqual(client.posts, 1)
+            self.assertEqual(client.gets, 0)
+            self.assertFalse(service.is_analysis_dirty())
+            # Cached fresh result is reused on the next read.
+            self.assertEqual(service.get_analysis()["bookings"][0]["id"], "post-1")
+            self.assertEqual(client.posts, 1)
+
+    def test_no_cache_read_still_refreshes_dirty_analysis(self):
+        from finanzguru_cli.services.analysis import AnalysisService
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = CacheStore(Path(tmp), ttl=300)
+            client = self.FakeClient()
+            service = AnalysisService(client, store, CachePolicy(no_cache=True))
+            service.recompute_analysis(no_analyze=True)
+            data = service.get_analysis()
+            self.assertEqual(data["bookings"][0]["id"], "post-1")
+            self.assertEqual(client.posts, 1)
+            self.assertFalse(service.is_analysis_dirty())
+
 
 class StateTests(unittest.TestCase):
     def test_state_permissions_and_device_id(self):

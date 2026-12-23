@@ -51,8 +51,22 @@ class AnalysisService:
     def fetch_analysis(self) -> dict:
         return self.client.get(f"{self._user_path}/analysis", timeout=120)
 
+    def is_analysis_dirty(self) -> bool:
+        return self.cache.is_dirty(self.uid, "analysis.json")
+
+    def mark_analysis_dirty(self) -> None:
+        """Record that server-side analysis is stale until the next read refreshes it."""
+        self.cache.clear(self.uid, "analysis.json")
+        self.invalidate_small_caches()
+        self.cache.mark_dirty(self.uid, "analysis.json")
+
     def get_analysis(self, force: bool = False) -> dict:
-        data = self._get_cached("analysis.json", self.fetch_analysis, force=force)
+        if self.is_analysis_dirty():
+            data = self.recompute_analysis()
+            if not isinstance(data, dict) or "bookings" not in data:
+                data = self._get_cached("analysis.json", self.fetch_analysis, force=True)
+        else:
+            data = self._get_cached("analysis.json", self.fetch_analysis, force=force)
         if not isinstance(data, dict) or "bookings" not in data:
             raise RuntimeError("Unexpected analysis response from server.")
         return data
@@ -114,21 +128,20 @@ class AnalysisService:
     def recompute_analysis(self, *, no_analyze: bool = False) -> dict | None:
         """Ask the server to recompute analysis after a mutation and refresh caches."""
         if no_analyze:
-            self.cache.clear(self.uid, "analysis.json")
-            self.invalidate_small_caches()
+            self.mark_analysis_dirty()
             return None
         eprint("Recomputing analysis...")
         started = time.time()
         try:
             analysis = self.client.post(f"{self._user_path}/analysis", body={}, timeout=180)
         except ApiError:
-            self.cache.clear(self.uid, "analysis.json")
-            self.invalidate_small_caches()
+            self.mark_analysis_dirty()
             raise
         if isinstance(analysis, dict) and "bookings" in analysis:
             self.put_cache("analysis.json", analysis)
+            self.cache.clear_dirty(self.uid, "analysis.json")
         else:
-            self.cache.clear(self.uid, "analysis.json")
+            self.mark_analysis_dirty()
         self.invalidate_small_caches()
         eprint(f"Analysis recomputed in {time.time() - started:.1f}s")
         return analysis if isinstance(analysis, dict) else None
